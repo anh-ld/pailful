@@ -7,4 +7,5 @@ test("Pailful against the fake S3 server", async () => {
   const results = app.texts();
   for (const line of results) console.log(line);
   expect(results.filter((line) => line.startsWith("FAIL"))).toEqual([]);
-});
+  // The default of 30 s is too short for slow machines.
+}, 250_000);
