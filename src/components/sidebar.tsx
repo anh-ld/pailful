@@ -1,0 +1,89 @@
+import { Scroll, Text, View } from "nsh";
+import { Menu } from "nsh/desktop";
+import type { Connection } from "../lib/types";
+import * as browser from "../stores/browser";
+import * as commands from "../stores/commands";
+import { bucketListOf, bucketsOf, connections } from "../stores/connections";
+import { openDialog } from "../stores/dialogs";
+import { IconButton } from "../ui/button";
+import { Glass } from "../ui/glass";
+import { ListRow } from "../ui/list-row";
+import { Spinner } from "../ui/status";
+import type { IconName } from "../ui/icon";
+
+const providerIcon = (connection: Connection): IconName => (connection.provider === "custom" ? "server" : "cloud");
+
+export const showConnectionMenu = (connection: Connection, at?: { x: number; y: number }) =>
+  void Menu.popup(
+    [
+      { label: "Edit…", symbol: "pencil", onSelect: () => openDialog({ kind: "connection", connection }) },
+      { label: "Test", symbol: "wifi", onSelect: () => void commands.testSaved(connection) },
+      { type: "separator" },
+      { label: "Delete…", symbol: "trash", destructive: true, onSelect: () => void commands.deleteConnection(connection) },
+    ],
+    at,
+  );
+
+function Buckets(props: { connectionId: string }) {
+  const buckets = () => bucketsOf(props.connectionId);
+  const list = () => bucketListOf(props.connectionId);
+  return (
+    <View class="gap-px">
+      <Each of={list()} key={(item) => item.name}>
+        {(item) => (
+          <ListRow
+            label={item().name}
+            icon="bucket"
+            indent={1}
+            selected={browser.bucket() === item().name}
+            onPress={() => browser.openBucket(props.connectionId, item().name)}
+          />
+        )}
+      </Each>
+      <If when={!list().length && buckets()?.state === "loading"}>
+        <View class="py-1 pl-8"><Spinner /></View>
+      </If>
+      <If when={!list().length && buckets()?.state === "ready"}>
+        <Text class="py-1 pl-8 text-xs text-muted-foreground">No buckets found</Text>
+      </If>
+    </View>
+  );
+}
+
+export function Sidebar() {
+  return (
+    <Glass sidebar class="my-2 ml-2 flex-1 overflow-hidden">
+      <View class="h-9 flex-row items-center justify-end px-1.5" desktop={{ windowDrag: true }}>
+        <IconButton icon="plus" label="New connection" onPress={() => openDialog({ kind: "connection", connection: null })} />
+      </View>
+      <Scroll class="flex-1" contentClass="gap-px px-2 pt-2 pb-3">
+        <Text class="px-2 pt-1 pb-1.5 text-xs font-semibold text-muted-foreground">Connections</Text>
+        <Each
+          of={connections()}
+          key={(item) => item.id}
+        >
+          {(item) => {
+            const isOpen = () => browser.connectionId() === item().id;
+            return (
+              <View class="gap-px">
+                <ListRow
+                  label={item().name}
+                  icon={providerIcon(item())}
+                  selected={isOpen() && !browser.bucket()}
+                  onPress={() => browser.openConnection(item().id)}
+                  onMenu={(at) => showConnectionMenu(item(), at)}
+                />
+                <If when={isOpen()}>
+                  <Buckets connectionId={item().id} />
+                </If>
+              </View>
+            );
+          }}
+        </Each>
+        <If when={!connections().length}>
+          <Text class="px-2 pt-1 text-sm text-muted-foreground">No connections yet. Click + to add one.</Text>
+        </If>
+      </Scroll>
+    </Glass>
+  );
+}
