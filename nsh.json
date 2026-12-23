@@ -1,0 +1,52 @@
+{
+  "name": "Pailful",
+  "id": "com.anhld.pailful",
+  "version": "0.1.0",
+  "build": 1,
+  "icon": "src/assets/icon.svg",
+  "theme": "src/theme.json",
+  "capabilities": {
+    "network": {
+      "hosts": [
+        "*"
+      ]
+    },
+    "webview": {
+      "hosts": [
+        "*"
+      ]
+    },
+    "process": {
+      "execute": [
+        "/usr/bin/curl",
+        "/usr/bin/security"
+      ]
+    },
+    "fs": {
+      "read": [
+        "/"
+      ],
+      "write": [
+        "/"
+      ]
+    },
+    "openUrl": {
+      "schemes": [
+        "https",
+        "http"
+      ]
+    },
+    "picker": true,
+    "clipboard": true,
+    "windows": true,
+    "application": true
+  },
+  "macos": {
+    "infoPlist": {
+      "LSApplicationCategoryType": "public.app-category.developer-tools",
+      "NSAppTransportSecurity": {
+        "NSAllowsArbitraryLoads": true
+      }
+    }
+  }
+}

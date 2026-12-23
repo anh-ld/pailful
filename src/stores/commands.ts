@@ -1,0 +1,274 @@
+import { Clipboard, Picker } from "nsh";
+import { AlertDialog } from "nsh/base";
+import { pickSavePath } from "nsh/desktop";
+import { fileURLToPath } from "url";
+import { eachLimit } from "../lib/async";
+import { friendlyConnectionError } from "../lib/connection-errors";
+import { filesUnder, type UploadItem } from "../lib/files";
+import { count, messageOf } from "../lib/format";
+import { baseName, parentPrefix, publicUrl } from "../lib/paths";
+import { createFolder, exists, headObject, presignedUrl } from "../lib/s3";
+import type { Connection } from "../lib/types";
+import * as browser from "./browser";
+import { connectionById, isReadOnly, publicAddressOf, removeConnection, targetOf, testConnection } from "./connections";
+import { openDialog } from "./dialogs";
+import { toast } from "./toasts";
+import { checkFree, enqueueDelete, enqueueDownload, enqueueDownloads, enqueueUploads, onlyDeletes, renameItem, retryJob, retryTransfer, type Location } from "./transfers";
+
+/** Runs a user action and shows its failure. */
+export async function attempt(what: string, work: () => Promise<void>) {
+  try {
+    await work();
+  } catch (error) {
+    toast.error(`${what} failed: ${messageOf(error)}`);
+  }
+}
+
+export async function confirm(title: string, description: string, label: string, destructive = true) {
+  const { action } = await AlertDialog.show({
+    title,
+    description,
+    closeOnEscape: true,
+    actions: [
+      { id: "cancel", label: "Cancel", role: "cancel" },
+      { id: "yes", label, role: destructive ? "destructive" : "default" },
+    ],
+  });
+  return action === "yes";
+}
+
+/** Whether things can be changed there, and tells the user when not. The requests themselves are refused too. */
+function canChange({ connectionId }: Location) {
+  if (!isReadOnly(connectionId)) return true;
+  toast.error(`“${connectionById(connectionId)!.name}” is read-only. To change its files, turn that off in Edit Connection.`);
+  return false;
+}
+
+/** Asks before anything in `folder` is replaced. `names` are top-level names, folders ending in "/". */
+export async function mayReplace(folder: Location, names: string[]) {
+  // What is still on its way there would not be found below.
+  checkFree(names.map((name) => ({ ...folder, key: folder.key + name })));
+  return confirmReplace(folder, names);
+}
+
+async function confirmReplace(folder: Location, names: string[]) {
+  const target = await targetOf(folder.connectionId);
+  const taken: string[] = [];
+  await eachLimit([...new Set(names)], 8, async (name) => {
+    if (await exists(target, folder.bucket, folder.key + name)) taken.push(name);
+  });
+  if (!taken.length) return true;
+  const shown = taken.slice(0, 5).map((name) => `“${name.replace(/\/$/, "")}”`).join(", ");
+  const more = taken.length > 5 ? ` and ${taken.length - 5} more` : "";
+  return confirm(
+    `Replace existing ${taken.length === 1 ? "item" : "items"}?`,
+    `${shown}${more} already ${taken.length === 1 ? "exists" : "exist"} here. Files with the same names will be replaced. You can't undo this.`,
+    "Replace",
+  );
+}
+
+async function upload(folder: Location, items: UploadItem[]) {
+  if (!items.length) return toast.info("There are no files to upload.");
+  const names = items.map(({ relativeKey }) => relativeKey.replace(/\/.*/, "/"));
+  if (await mayReplace(folder, names)) enqueueUploads(folder, items);
+}
+
+const TOO_LARGE = "is over 512 MB, the limit of the open dialog. Drag it onto the window instead.";
+
+export const uploadFiles = () =>
+  attempt("Upload", async () => {
+    const folder = browser.place();
+    if (!folder || !canChange(folder)) return;
+    const picked = await Picker.pickFiles({ multiple: true });
+    if (picked.length) await uploadPicked(folder, picked);
+  });
+
+export const uploadFolder = () =>
+  attempt("Upload", async () => {
+    const folder = browser.place();
+    if (!folder || !canChange(folder)) return;
+    const picked = await Picker.pickFolder().catch((error) => {
+      if (error instanceof RangeError) throw new Error("the open dialog takes up to 100 files. Drag the folder onto the window instead.");
+      throw error;
+    });
+    if (picked.length) await uploadPicked(folder, picked);
+  });
+
+async function uploadPicked(folder: Location, picked: Awaited<ReturnType<typeof Picker.pickFiles>>) {
+  const large = picked.filter((item) => !item.file);
+  if (large.length) toast.error(`“${large[0]!.name}”${large.length > 1 ? ` and ${large.length - 1} more` : ""} ${TOO_LARGE}`);
+  const items = picked.flatMap(({ file, name, relativePath }) => (file ? [{ source: { file }, relativeKey: relativePath || name }] : []));
+  if (items.length) await upload(folder, items);
+}
+
+export const uploadDropped = (urls: string[]) =>
+  attempt("Upload", async () => {
+    const folder = browser.place();
+    if (folder && canChange(folder)) await upload(folder, await filesUnder(urls.map((url) => fileURLToPath(url))));
+  });
+
+/** Makes "untitled folder" and lets the user name it in its row, as Finder does. */
+export const newFolder = () =>
+  attempt("New folder", async () => {
+    const folder = browser.place();
+    if (!folder || !canChange(folder)) return;
+    const target = await targetOf(folder.connectionId);
+    let name = "untitled folder";
+    for (let n = 2; await exists(target, folder.bucket, `${folder.key}${name}/`); n++) name = `untitled folder ${n}`;
+    const key = `${folder.key}${name}/`;
+    await createFolder(target, folder.bucket, key);
+    browser.setFilter("");
+    await browser.reload();
+    if (browser.prefix() !== folder.key || browser.bucket() !== folder.bucket) return;
+    // Another name is being edited by now: leave it alone.
+    if (browser.renaming()) return;
+    browser.selectOnly(key);
+    browser.setRenaming(key);
+  });
+
+export function startRenaming(key: string) {
+  const folder = browser.place();
+  if (folder && canChange(folder)) browser.setRenaming(key);
+}
+
+/** A slash in the name moves the item; one at the start begins at the top of the bucket. */
+export const rename = (key: string, name: string) =>
+  attempt("Rename", async () => {
+    // Untouched, a name keeps even the spaces around it.
+    if (name === baseName(key)) return;
+    const folder = browser.place();
+    const clean = name.trim().replace(/\/+$/, "");
+    if (!folder || !clean || clean === baseName(key) || !canChange(folder)) return;
+    const next = (clean.startsWith("/") ? clean.replace(/^\/+/, "") : parentPrefix(key) + clean) + (key.endsWith("/") ? "/" : "");
+    await renameItem({ ...folder, key }, next);
+    // Only what stays in view stays selected: nobody expects Delete to reach a hidden item.
+    const here = browser.place();
+    const inView =
+      here?.connectionId === folder.connectionId &&
+      here.bucket === folder.bucket &&
+      parentPrefix(next) === parentPrefix(key) &&
+      baseName(next).toLowerCase().includes(browser.filter().trim().toLowerCase());
+    if (inView && browser.selection().has(key)) browser.selectOnly(next);
+  });
+
+export const remove = (keys: string[]) =>
+  attempt("Delete", async () => {
+    const folder = browser.place();
+    if (!folder || !keys.length || !canChange(folder)) return;
+    await confirmDelete(folder, keys, () => {
+      enqueueDelete(folder, keys);
+      browser.clearSelection();
+    });
+  });
+
+async function confirmDelete(folder: Location, keys: string[], remove: () => void) {
+  const names = keys.map((key) => key.slice(folder.key.length));
+  // An alert can't scroll, and every item has to be there to see.
+  if (names.length > 10) return openDialog({ kind: "delete", names, onConfirm: () => void attempt("Delete", async () => remove()) });
+  const folders = keys.some((key) => key.endsWith("/")) ? "\n\nFolders are deleted with everything in them." : "";
+  if (await confirm(`Delete ${count(keys.length, "item")}?`, `${names.join("\n")}${folders}\n\nYou can't undo this.`, "Delete")) remove();
+}
+
+/** Asks again before a retry replaces or deletes: much can have changed since the first try. */
+export const retry = (id: string) =>
+  attempt("Retry", async () => {
+    const job = retryJob(id);
+    if (!job) return;
+    if (job.kind === "delete") return confirmDelete(job.from, [...job.keys, ...job.prefixes], () => retryTransfer(id));
+    if ("to" in job && !onlyDeletes(job)) {
+      const parent = parentPrefix(job.to.key);
+      if (!(await confirmReplace({ ...job.to, key: parent }, [job.to.key.slice(parent.length)]))) return;
+    }
+    retryTransfer(id);
+  });
+
+export const download = (keys: string[]) =>
+  attempt("Download", async () => {
+    const folder = browser.place();
+    if (!folder || !keys.length) return;
+    const [key] = keys as [string];
+    if (keys.length === 1 && !key.endsWith("/")) {
+      const path = await pickSavePath({ fileName: baseName(key), buttonLabel: "Download" });
+      if (!path) return;
+      const { size } = await headObject(await targetOf(folder.connectionId), folder.bucket, key);
+      return enqueueDownload({ ...folder, key }, size, path);
+    }
+    const single = keys.length === 1;
+    const path = await pickSavePath({
+      fileName: single ? baseName(key) : baseName(folder.key) || folder.bucket,
+      title: `Download ${count(keys.length, "item")} into a new folder`,
+      buttonLabel: "Download",
+    });
+    // The name chosen is the folder the items go into.
+    if (path) await enqueueDownloads(single ? { ...folder, key } : folder, keys, path);
+  });
+
+const at = (key: string): Location | null => {
+  const folder = browser.place();
+  return folder && { ...folder, key };
+};
+
+export function preview(key: string) {
+  const object = at(key);
+  if (object) openDialog({ kind: "preview", object });
+}
+
+export function info(key: string, edit = false) {
+  const object = at(key);
+  if (object && (!edit || canChange(object))) openDialog({ kind: "info", object, edit });
+}
+
+export function copyTo(keys: string[], move: boolean) {
+  const from = browser.place();
+  if (from && keys.length && (!move || canChange(from))) openDialog({ kind: "copy", from, keys, move });
+}
+
+async function copyLines(lines: string[], done: string) {
+  if ((await Clipboard.writeText(lines.join("\n"))) === "failed") throw new Error("the clipboard can't be used right now.");
+  toast.success(done);
+}
+
+/** Copies links that open the files without a key, for an hour. */
+export const copyLinks = (place: Location, keys: string[]) =>
+  attempt("Copy", async () => {
+    const target = await targetOf(place.connectionId);
+    const many = keys.length > 1;
+    await copyLines(keys.map((key) => presignedUrl(target, place.bucket, key)), `${many ? `${keys.length} links` : "Link"} copied. Anyone with ${many ? "them" : "it"} can open the ${many ? "files" : "file"} for 1 hour.`);
+  });
+
+/** Copies the lasting addresses of files in a public bucket, and asks for the bucket's address first when it isn't known. */
+export const copyPublicUrls = (place: Location, keys: string[]) =>
+  attempt("Copy", async () => {
+    const address = publicAddressOf(place.connectionId, place.bucket);
+    if (!address) return openDialog({ kind: "publicAddress", place, keys });
+    await copyLines(keys.map((key) => publicUrl(address, key)), keys.length > 1 ? `${keys.length} public URLs copied` : "Public URL copied");
+  });
+
+export const copyPaths = (keys: string[]) =>
+  attempt("Copy", () => copyLines(keys, keys.length > 1 ? `${keys.length} paths copied` : "Path copied"));
+
+export function open(key: string) {
+  if (key.endsWith("/")) browser.openPrefix(key);
+  else preview(key);
+}
+
+export async function testSaved(connection: Connection) {
+  try {
+    toast.success(`Found ${count(await testConnection(await targetOf(connection.id)), "bucket")}`);
+  } catch (error) {
+    toast.error(`Test failed: ${friendlyConnectionError(error, !!connection.bucketFilter)}`);
+  }
+}
+
+export const deleteConnection = (connection: Connection) =>
+  attempt("Delete", async () => {
+    const sure = await confirm(
+      `Delete “${connection.name}”?`,
+      "This removes the connection and its saved secret from this Mac. Your buckets and files are not affected.",
+      "Delete",
+    );
+    if (!sure) return;
+    await removeConnection(connection.id);
+    if (browser.connectionId() === connection.id) browser.openConnection(null);
+    toast.success("Connection deleted");
+  });
