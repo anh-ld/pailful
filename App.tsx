@@ -1,6 +1,7 @@
 import { effect, mount, signal, View } from "nsh";
 import { ResizablePanel, ResizablePanelGroup } from "nsh/base";
 import { Window } from "nsh/desktop";
+import { promptForUpdate } from "nsh/updater";
 import { BucketGrid } from "./src/components/bucket-grid";
 import { ConnectionDialog } from "./src/components/connection-dialog";
 import { CopyDialog } from "./src/components/copy-dialog";
@@ -140,6 +141,7 @@ mount(() => {
   effect(setMenuBar);
   keepRunningInDock();
   guardQuit();
+  void promptForUpdate({ quiet: true });
   void start();
   return (
     <Window

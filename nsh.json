@@ -1,10 +1,14 @@
 {
   "name": "Pailful",
   "id": "com.anhld.pailful",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "build": 1,
   "icon": "src/assets/icon.svg",
   "theme": "src/theme.json",
+  "updater": {
+    "github": "anh-ld/pailful",
+    "publicKey": "tQKFnBt3sso3WZgmK4u78q7q6O/H799qKe5cZBp6Rtw="
+  },
   "capabilities": {
     "network": {
       "hosts": [

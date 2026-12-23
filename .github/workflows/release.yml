@@ -1,0 +1,93 @@
+name: Release
+
+# Push a tag such as v0.1.0 to publish the version in nsh.json.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { runner: macos-26, arch: aarch64, components: macos-linker }
+          # nsh has no linker for Intel Macs, so that app keeps the parts it does not use.
+          - { runner: macos-26-intel, arch: x64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag is the app's version
+        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version nsh.json)"
+      - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
+        with:
+          version: "0.10.1"
+          components: ${{ matrix.components }}
+      - name: Test
+        run: |
+          nsh check
+          for file in src/*/*.test.ts; do nsh test "$file"; done
+      - name: Test moves, deletes and lost connections
+        run: |
+          # Without the runner's Rust, as below.
+          PATH="$(dirname "$(command -v nsh)"):$(dirname "$(command -v node)"):/usr/bin:/bin:/usr/sbin:/sbin" sh test/run.sh main moves network
+      # shortcut: ad hoc signed, so macOS asks before the first launch; use a Developer ID and notarize once there is one.
+      - name: Package
+        run: |
+          # Keeps the runner's Rust off the PATH, so nsh uses its prebuilt runner.
+          PATH="$(dirname "$(command -v nsh)"):/usr/bin:/bin:/usr/sbin:/sbin" nsh package --target macos --sign -
+          # The upload below skips hidden folders.
+          mv .nsh/out/*.tar.gz .
+      - name: Make the DMG
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          mkdir dmg
+          ditto .nsh/out/Pailful.app dmg/Pailful.app
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname Pailful -srcfolder dmg -format ULMO "Pailful_${GITHUB_REF_NAME#v}_$ARCH.dmg"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.arch }}
+          path: |
+            *.dmg
+            *.tar.gz
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
+        with:
+          version: "0.10.1"
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+      - name: Sign the update for installed copies
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The contents of the update.secret that belongs to the publicKey in nsh.json.
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+        run: |
+          test -n "$UPDATE_KEY"
+          mkdir release
+          find files -type f -exec mv {} release/ \;
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body > notes.md
+          (umask 077; printf '%s\n' "$UPDATE_KEY" > "$RUNNER_TEMP/update.secret")
+          nsh update-manifest release/*.tar.gz --notes notes.md --key "$RUNNER_TEMP/update.secret" --out release \
+            --base-url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          test -s release/latest.json.sig
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* --verify-tag --title "Pailful ${GITHUB_REF_NAME#v}" --generate-notes \
+            --notes "Apple silicon: **aarch64**. Intel: **x64**. The app isn't notarized yet: if macOS blocks it, open System Settings → Privacy & Security and choose **Open Anyway**."

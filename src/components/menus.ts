@@ -1,5 +1,6 @@
 import { openUrl } from "nsh";
 import { Application, Menu, Window } from "nsh/desktop";
+import { promptForUpdate } from "nsh/updater";
 import * as browser from "../stores/browser";
 import * as commands from "../stores/commands";
 import { isReadOnly } from "../stores/connections";
@@ -22,6 +23,7 @@ export function setMenuBar() {
       label: "Pailful",
       submenu: [
         { role: "about" },
+        { label: "Check for Updates…", onSelect: () => void promptForUpdate() },
         { type: "separator" },
         { role: "hide" },
         { role: "hideOthers" },
