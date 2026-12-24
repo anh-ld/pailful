@@ -23,7 +23,8 @@
     "process": {
       "execute": [
         "/usr/bin/curl",
-        "/usr/bin/security"
+        "/usr/bin/security",
+        "/usr/bin/xattr"
       ]
     },
     "fs": {

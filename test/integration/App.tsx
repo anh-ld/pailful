@@ -110,6 +110,8 @@ const checks: Check[] = [
     await allDone();
     equal(await readFile(`${files}/down/up/a [1] {b,c}.txt`, "utf8"), "brackets");
     equal(await readFile(`${files}/down/up/sub/x"y\\z é.txt`, "utf8"), "nested");
+    const marked = async (path: string) => (await process.run("/usr/bin/xattr", ["-p", "com.apple.quarantine", path])).code === 0;
+    equal([await marked(`${files}/down/up/a [1] {b,c}.txt`), await marked(`${files}/up/empty`)], [true, false]);
     equal((await readdir(`${files}/down/up`)).filter((n) => n.includes("pailful-part")), []);
     transfers.enqueueDelete(at("in/"), ["in/up/"]);
     await allDone();

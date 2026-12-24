@@ -5,7 +5,7 @@
   "build": 1,
   "capabilities": {
     "network": { "hosts": ["*"] },
-    "process": { "execute": ["/usr/bin/curl", "/usr/bin/security"], "env": ["PF_S3", "PF_FILES", "PF_SUITE"] },
+    "process": { "execute": ["/usr/bin/curl", "/usr/bin/security", "/usr/bin/xattr"], "env": ["PF_S3", "PF_FILES", "PF_SUITE"] },
     "fs": { "read": ["/"], "write": ["/"] }
   }
 }

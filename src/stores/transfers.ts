@@ -437,6 +437,13 @@ async function fetchTo(target: S3Target, from: Location, path: string, size: num
   }
 }
 
+/** Has Gatekeeper check a download before it runs. LSFileQuarantineEnabled would mark the app's own updates too. */
+async function quarantine(path: string) {
+  const mark = `0081;${Math.floor(Date.now() / 1000).toString(16)};Pailful;`;
+  // Some disks can't hold the mark; the download is still good.
+  await process.run("/usr/bin/xattr", ["-w", "com.apple.quarantine", mark, path]).catch(() => {});
+}
+
 const claimed = new Set<string>();
 
 async function download({ from, path, size, replace }: Job & { kind: "download" }, progress: Progress, signal: AbortSignal) {
@@ -452,6 +459,7 @@ async function download({ from, path, size, replace }: Job & { kind: "download" 
     const forget = track({ path: part });
     try {
       await fetchTo(target, from, part, size, progress, signal);
+      await quarantine(part);
       if (!replace && (await fileExists(path))) throw taken;
       await rename(part, path);
     } catch (error) {
