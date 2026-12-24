@@ -1,5 +1,6 @@
 import { Scroll, Text, View } from "nsh";
 import { Menu } from "nsh/desktop";
+import { version } from "../../nsh.json";
 import type { Connection } from "../lib/types";
 import * as browser from "../stores/browser";
 import * as commands from "../stores/commands";
@@ -8,7 +9,6 @@ import { openDialog } from "../stores/dialogs";
 import { IconButton } from "../ui/button";
 import { Glass } from "../ui/glass";
 import { ListRow } from "../ui/list-row";
-import { Spinner } from "../ui/status";
 import type { IconName } from "../ui/icon";
 
 const providerIcon = (connection: Connection): IconName => (connection.provider === "custom" ? "server" : "cloud");
@@ -40,9 +40,6 @@ function Buckets(props: { connectionId: string }) {
           />
         )}
       </Each>
-      <If when={!list().length && buckets()?.state === "loading"}>
-        <View class="py-1 pl-8"><Spinner /></View>
-      </If>
       <If when={!list().length && buckets()?.state === "ready"}>
         <Text class="py-1 pl-8 text-xs text-muted-foreground">No buckets found</Text>
       </If>
@@ -70,6 +67,7 @@ export function Sidebar() {
                   label={item().name}
                   icon={providerIcon(item())}
                   selected={isOpen() && !browser.bucket()}
+                  busy={isOpen() && !bucketListOf(item().id).length && bucketsOf(item().id)?.state === "loading"}
                   onPress={() => browser.openConnection(item().id)}
                   onMenu={(at) => showConnectionMenu(item(), at)}
                 />
@@ -84,6 +82,7 @@ export function Sidebar() {
           <Text class="px-2 pt-1 text-sm text-muted-foreground">No connections yet. Click + to add one.</Text>
         </If>
       </Scroll>
+      <Text class="px-4 py-2 text-xs text-muted-foreground">v{version}</Text>
     </Glass>
   );
 }

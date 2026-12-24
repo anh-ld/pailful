@@ -1,6 +1,7 @@
 import { Text } from "nsh";
 import { Button } from "nsh/base";
 import { Icon, type IconName } from "./icon";
+import { Spinner } from "./status";
 
 /** A row of Finder's sidebar. */
 export function ListRow(props: {
@@ -8,6 +9,8 @@ export function ListRow(props: {
   icon: IconName;
   selected?: boolean;
   indent?: number;
+  /** Its content is loading. */
+  busy?: boolean;
   onPress: () => void;
   onMenu?: (at: { x: number; y: number }) => void;
 }) {
@@ -21,6 +24,7 @@ export function ListRow(props: {
     >
       <Icon name={props.icon} tone={props.selected ? "primary" : "default"} />
       <Text class={`flex-1 truncate text-sm ${props.selected ? "font-medium text-primary" : "text-foreground"}`}>{props.label}</Text>
+      <If when={props.busy}><Spinner small /></If>
     </Button>
   );
 }

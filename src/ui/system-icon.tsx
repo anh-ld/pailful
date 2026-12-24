@@ -30,12 +30,11 @@ const PAGES = {
   ),
   other: page(""),
 };
-const BUCKET = "file:///System/Library/Extensions/IOStorageFamily.kext/Contents/Resources/Internal.icns";
 
 export type PageKind = keyof typeof PAGES;
 
 /** The icons of a Finder window's list and paths. */
-export function SystemIcon(props: { name: "folder" | "bucket" | PageKind; class?: string }) {
-  const source = () => (props.name === "folder" ? folder(accentColor() ?? "#007aff") : props.name === "bucket" ? BUCKET : PAGES[props.name]);
+export function SystemIcon(props: { name: "folder" | PageKind; class?: string }) {
+  const source = () => (props.name === "folder" ? folder(accentColor() ?? "#007aff") : PAGES[props.name]);
   return <Image src={source()} class={`shrink-0 object-contain ${props.class ?? "size-4"}`} />;
 }

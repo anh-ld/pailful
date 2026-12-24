@@ -34,7 +34,9 @@ export function PathBar() {
                 onPress={() => browser.openPrefix(step().prefix)}
                 class="flex-row items-center gap-1 rounded px-1 py-0.5 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <SystemIcon name={index() ? "folder" : "bucket"} class="size-3.5" />
+                <If when={index() > 0} else={<Icon name="bucket" tone="primary" small />}>
+                  <SystemIcon name="folder" class="size-3.5" />
+                </If>
                 <Text class="text-xs text-muted-foreground">{step().name}</Text>
               </Button>
             </View>

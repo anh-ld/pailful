@@ -12,6 +12,7 @@ import { enqueueCopies, type Location } from "../stores/transfers";
 import { Button, IconButton } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { Field, TextField } from "../ui/field";
+import { Icon } from "../ui/icon";
 import { SystemIcon } from "../ui/system-icon";
 import { Select } from "../ui/select";
 
@@ -209,7 +210,7 @@ export function CopyDialog(props: { from: Location; keys: string[]; move: boolea
                     onPress={() => toggle(line().prefix)}
                   />
                   <PressArea selected={chosen() === line().prefix} onPress={() => chosen.set(line().prefix)} class="h-6 min-w-0 flex-1 flex-row items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-ring">
-                    <SystemIcon name={line().prefix ? "folder" : "bucket"} />
+                    <If when={line().prefix} else={<Icon name="bucket" tone="primary" />}><SystemIcon name="folder" /></If>
                     <Text class={`flex-1 truncate text-sm ${chosen() === line().prefix ? "text-primary-foreground" : "text-foreground"}`}>{line().prefix ? baseName(line().prefix) : (bucket() ?? "")}</Text>
                   </PressArea>
                 </View>

@@ -10,6 +10,7 @@ import { IconButton } from "../ui/button";
 import { TextField } from "../ui/field";
 import { Glass } from "../ui/glass";
 import { Spinner } from "../ui/status";
+import { Icon } from "../ui/icon";
 import { SystemIcon } from "../ui/system-icon";
 
 let filterField: InputRef | undefined;
@@ -80,7 +81,7 @@ export function Toolbar() {
         <View class="h-5 w-px bg-border" />
         <IconButton icon="forward" label="Forward (⌘])" disabled={!browser.canGoForward()} onPress={browser.goForward} />
       </Glass>
-      <View class="pl-1"><SystemIcon name={browser.prefix() ? "folder" : "bucket"} /></View>
+      <View class="pl-1"><If when={browser.prefix()} else={<Icon name="bucket" tone="primary" />}><SystemIcon name="folder" /></If></View>
       <Text class="-ml-1 shrink truncate text-base font-semibold text-foreground">{baseName(browser.prefix()) || browser.bucket() || ""}</Text>
       <If when={locked()}><Text class="shrink-0 text-xs text-muted-foreground">Read-only</Text></If>
       <View class="min-w-2 flex-1" />

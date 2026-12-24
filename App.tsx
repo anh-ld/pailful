@@ -119,9 +119,12 @@ function App() {
           <Content />
         </ResizablePanel>
       </ResizablePanelGroup>
-      <TransferPanel />
       <Each of={[dialog()].filter((state) => state !== null)}>{(state) => renderDialog(state())}</Each>
-      <Toasts />
+      {/* One stack, so that messages sit above the transfers and never cover them. */}
+      <View class="absolute right-4 bottom-11 gap-2">
+        <Toasts />
+        <TransferPanel />
+      </View>
     </View>
   );
 }

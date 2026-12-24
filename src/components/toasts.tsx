@@ -9,7 +9,7 @@ const LOOK = { success: ["check", "success"], error: ["warning", "destructive"],
 
 export function Toasts() {
   return (
-    <View class="absolute top-[88px] right-4 w-[340px] gap-2">
+    <View class="w-[360px] gap-2">
       <Each of={toasts()} key={(item) => item.id}>
         {(item) => (
           <Toast

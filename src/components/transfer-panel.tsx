@@ -68,7 +68,7 @@ export function TransferPanel() {
   const status = () => (transfers.activeCount() ? `${transfers.activeCount()} running` : `${transfers.transfers().length} total`);
   return (
     <If when={transfers.transfers().length}>
-      <Glass class="absolute right-4 bottom-16 w-[360px] overflow-hidden shadow-lg">
+      <Glass class="w-[360px] overflow-hidden shadow-lg">
         <View class="h-9 flex-row items-center gap-2 px-3">
           <Text class="text-sm font-semibold text-foreground">Transfers</Text>
           <Text class="text-xs text-muted-foreground">{status()}</Text>

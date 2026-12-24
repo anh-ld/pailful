@@ -102,7 +102,8 @@ test("browse: folders, history, filter, sort, selection", async () => {
   await app.press("text:Add");
   await app.waitFor("label:Loading >> nth=1");
   // They turn around their middle: one as wide as the sidebar would swing its icon across the window.
-  for (const nth of [0, 1]) expect(app.layout(`label:Loading >> nth=${nth}`)!.width).toBe(17);
+  expect([0, 1].map((nth) => app.layout(`label:Loading >> nth=${nth}`)!.width)).toEqual([14, 17]);
+  await picture(app, "23-loading");
   await app.waitFor("3 buckets");
   await app.press("text:alpha >> nth=0");
   await app.waitFor("readme.txt");

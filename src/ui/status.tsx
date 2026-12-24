@@ -1,9 +1,9 @@
 import { Text, View, type JSX } from "nsh";
 import { Icon } from "./icon";
 
-export const Spinner = () => (
-  <View class="size-[17px] animate-spin" accessible role="progressbar" accessibilityLabel="Loading">
-    <Icon name="spinner" tone="muted" />
+export const Spinner = (props: { small?: boolean }) => (
+  <View class={`${props.small ? "size-3.5" : "size-[17px]"} animate-spin`} accessible role="progressbar" accessibilityLabel="Loading">
+    <Icon name="spinner" tone="muted" small={props.small} />
   </View>
 );
 
