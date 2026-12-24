@@ -1,7 +1,7 @@
 import { lstat, readdir } from "fs/promises";
 import { baseName } from "./paths";
 
-/** Something to upload: a file on disk, or one the open dialog gave as bytes. */
+/** Something to upload: a file on disk, or bytes, which only the tests send. */
 export type UploadSource = { path: string } | { file: File };
 export interface UploadItem {
   source: UploadSource;

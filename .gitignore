@@ -1,4 +1,4 @@
 .nsh/
 .e2e/
-target/
+helper/bin/
 .DS_Store

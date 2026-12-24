@@ -1,7 +1,7 @@
 import { expect, open, test, type App } from "nsh/test";
 
 // Drives the real macOS app against the fake server. Run it with test/run.sh, which isolates the home and keychain.
-const root = import.meta.url.replace(/^asset:|\/[^/]*$/g, "");
+const root = import.meta.url.replace(/^file:\/\/|\/[^/]*$/g, "");
 const files = `${root}/.e2e/files`;
 
 const picture = (app: App, name: string, window = "main") => app.window(window).screenshot(`${root}/.e2e/shots/${name}.png`);

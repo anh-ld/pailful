@@ -24,7 +24,8 @@
       "execute": [
         "/usr/bin/curl",
         "/usr/bin/security",
-        "/usr/bin/xattr"
+        "/usr/bin/xattr",
+        "pailful-keychain"
       ]
     },
     "fs": {
@@ -47,16 +48,14 @@
     "application": true
   },
   "macos": {
+    "assets": [
+      "helper/bin"
+    ],
     "infoPlist": {
       "LSApplicationCategoryType": "public.app-category.developer-tools",
       "NSAppTransportSecurity": {
         "NSAllowsArbitraryLoads": true
       }
-    }
-  },
-  "dependencies": {
-    "pailful-keychain": {
-      "path": "ext/pailful-keychain"
     }
   }
 }

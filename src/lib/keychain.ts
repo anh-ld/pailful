@@ -1,11 +1,18 @@
 import process from "process";
-import { Keychain } from "pailful-keychain";
 
 const SERVICE = "com.anhld.pailful.secret-key";
 // Up to 0.1.3 secrets were saved here with the `security` tool, which lets every program read them through it.
 const OLD_SERVICE = "com.anhld.pailful";
 const SECURITY = "/usr/bin/security";
 const NOT_FOUND = 44;
+// Built from helper/keychain.c. Only it can read the items it makes, and it gives them only to the app that saved them.
+const SHIPPED = "asset:/helper/bin/pailful-keychain";
+// nsh finds no shipped program in development: there it must be on the PATH, as test/env.sh puts it.
+const helper = process.run(SHIPPED).then(
+  () => SHIPPED,
+  (error: { code?: string }) => (error.code === "ENOENT" ? "pailful-keychain" : SHIPPED),
+);
+const SAVE_AGAIN = 10;
 
 let last: Promise<unknown> = Promise.resolve();
 /** One at a time: moving an old secret must not undo a save. */
@@ -15,20 +22,28 @@ function inTurn<T>(work: () => Promise<T>): Promise<T> {
   return mine;
 }
 
-async function explained<T>(work: Promise<T>, message: string): Promise<T> {
-  try {
-    return await work;
-  } catch {
-    throw new Error(message);
-  }
+async function read(connectionId: string): Promise<string | null> {
+  // The user may have to answer a question first.
+  const { code, stdout } = await process.run(await helper, ["get", connectionId], { timeoutMs: 120_000 });
+  if (code === NOT_FOUND) return null;
+  if (code !== 0 && code !== SAVE_AGAIN) throw new Error("The Keychain didn't allow access to the secret key.");
+  // Another version of the app saved it, and the user let this one read it. Saved again, it is this one's.
+  if (code === SAVE_AGAIN) await write(connectionId, stdout);
+  return stdout;
 }
-const read = (connectionId: string) => explained(Keychain.get(SERVICE, connectionId), "The Keychain didn't allow access to the secret key.");
 
 async function write(connectionId: string, secret: string) {
-  const set = () => explained(Keychain.set(SERVICE, connectionId, secret), "The Keychain refused to save the secret key.");
-  if (await set()) return;
+  // The helper only adds, as macOS doesn't let it change what an earlier build of it saved.
   await remove(SERVICE, connectionId);
-  if (!(await set())) throw new Error("The Keychain refused to save the secret key.");
+  const command = await helper;
+  const code = await new Promise<number | null>((resolve) => {
+    // On stdin, as every program can see the arguments.
+    const saving = process.spawn(command, ["set", connectionId], { stdin: "pipe", timeoutMs: 30_000 });
+    saving.on("exit", (result) => resolve(result.code ?? null));
+    saving.write(secret);
+    saving.end();
+  });
+  if (code !== 0) throw new Error("The Keychain refused to save the secret key.");
 }
 
 /** With `security`: macOS doesn't let the app delete what an earlier build of it saved. */

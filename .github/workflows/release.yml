@@ -1,7 +1,7 @@
 name: Release
 
 # Push a tag such as v0.1.0 to publish the version in nsh.json.
-# Nothing is tested here, as each test build compiles nsh again. Before the tag, run on a Mac:
+# Nothing is tested here. Before the tag, run on a Mac:
 # nsh check; for file in src/*/*.test.ts; do nsh test "$file"; done; sh test/run.sh
 on:
   push:
@@ -15,23 +15,27 @@ jobs:
     strategy:
       matrix:
         include:
-          - { runner: macos-26, arch: aarch64 }
+          - { runner: macos-26, arch: aarch64, components: macos-linker }
+          # nsh has no linker for Intel Macs, so that app keeps the parts it does not use.
           - { runner: macos-26-intel, arch: x64 }
     runs-on: ${{ matrix.runner }}
-    # Packaging compiles nsh with the Keychain module in ext/, which takes long.
-    timeout-minutes: 180
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - name: Check that the tag is the app's version
         run: test "$GITHUB_REF_NAME" = "v$(jq -r .version nsh.json)"
       - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
         with:
-          version: "0.10.1"
+          version: "0.11.0"
+          components: ${{ matrix.components }}
       # shortcut: ad hoc signed, so macOS asks before the first launch; use a Developer ID and notarize once there is one.
       - name: Package
         run: |
-          nsh package --target macos --sign -
-          # nsh signs without the hardened runtime, which keeps other programs from loading code into the app.
+          sh helper/build.sh
+          # Without Rust, nsh uses its prebuilt runner instead of compiling itself.
+          CARGO=/usr/bin/false nsh package --target macos --sign -
+          # nsh signs without the hardened runtime, which keeps other programs from loading code into the app and its helper.
+          cp helper/bin/pailful-keychain .nsh/out/Pailful.app/Contents/Resources/nsh/assets/helper/bin/
           codesign --force --options runtime --sign - .nsh/out/Pailful.app
           # The update must hold the app signed above. The upload below skips hidden folders.
           COPYFILE_DISABLE=1 tar -czf "$(basename .nsh/out/*.tar.gz)" -C .nsh/out Pailful.app
@@ -60,7 +64,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
         with:
-          version: "0.10.1"
+          version: "0.11.0"
       - uses: actions/download-artifact@v8
         with:
           path: files

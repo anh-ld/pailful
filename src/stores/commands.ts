@@ -1,6 +1,6 @@
-import { Clipboard, Picker } from "nsh";
+import { Clipboard } from "nsh";
 import { AlertDialog } from "nsh/base";
-import { pickSavePath } from "nsh/desktop";
+import { FileDialog } from "nsh/desktop";
 import { fileURLToPath } from "url";
 import { eachLimit } from "../lib/async";
 import { friendlyConnectionError } from "../lib/connection-errors";
@@ -73,39 +73,23 @@ async function upload(folder: Location, items: UploadItem[]) {
   if (await mayReplace(folder, names)) enqueueUploads(folder, items);
 }
 
-const TOO_LARGE = "is over 512 MB, the limit of the open dialog. Drag it onto the window instead.";
-
-export const uploadFiles = () =>
+const uploadFrom = (pick: () => Promise<string[]>) =>
   attempt("Upload", async () => {
     const folder = browser.place();
     if (!folder || !canChange(folder)) return;
-    const picked = await Picker.pickFiles({ multiple: true });
-    if (picked.length) await uploadPicked(folder, picked);
+    const paths = await pick();
+    if (paths.length) await upload(folder, await filesUnder(paths));
   });
+
+export const uploadFiles = () => uploadFrom(() => FileDialog.openFiles());
 
 export const uploadFolder = () =>
-  attempt("Upload", async () => {
-    const folder = browser.place();
-    if (!folder || !canChange(folder)) return;
-    const picked = await Picker.pickFolder().catch((error) => {
-      if (error instanceof RangeError) throw new Error("the open dialog takes up to 100 files. Drag the folder onto the window instead.");
-      throw error;
-    });
-    if (picked.length) await uploadPicked(folder, picked);
+  uploadFrom(async () => {
+    const path = await FileDialog.openFolder();
+    return path ? [path] : [];
   });
 
-async function uploadPicked(folder: Location, picked: Awaited<ReturnType<typeof Picker.pickFiles>>) {
-  const large = picked.filter((item) => !item.file);
-  if (large.length) toast.error(`“${large[0]!.name}”${large.length > 1 ? ` and ${large.length - 1} more` : ""} ${TOO_LARGE}`);
-  const items = picked.flatMap(({ file, name, relativePath }) => (file ? [{ source: { file }, relativeKey: relativePath || name }] : []));
-  if (items.length) await upload(folder, items);
-}
-
-export const uploadDropped = (urls: string[]) =>
-  attempt("Upload", async () => {
-    const folder = browser.place();
-    if (folder && canChange(folder)) await upload(folder, await filesUnder(urls.map((url) => fileURLToPath(url))));
-  });
+export const uploadDropped = (urls: string[]) => uploadFrom(async () => urls.map((url) => fileURLToPath(url)));
 
 /** Makes "untitled folder" and lets the user name it in its row, as Finder does. */
 export const newFolder = () =>
@@ -188,13 +172,13 @@ export const download = (keys: string[]) =>
     if (!folder || !keys.length) return;
     const [key] = keys as [string];
     if (keys.length === 1 && !key.endsWith("/")) {
-      const path = await pickSavePath({ fileName: baseName(key), buttonLabel: "Download" });
+      const path = await FileDialog.saveFile({ fileName: baseName(key), buttonLabel: "Download" });
       if (!path) return;
       const { size } = await headObject(await targetOf(folder.connectionId), folder.bucket, key);
       return enqueueDownload({ ...folder, key }, size, path);
     }
     const single = keys.length === 1;
-    const path = await pickSavePath({
+    const path = await FileDialog.saveFile({
       fileName: single ? baseName(key) : baseName(folder.key) || folder.bucket,
       title: `Download ${count(keys.length, "item")} into a new folder`,
       buttonLabel: "Download",
