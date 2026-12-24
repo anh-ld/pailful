@@ -53,5 +53,10 @@
         "NSAllowsArbitraryLoads": true
       }
     }
+  },
+  "dependencies": {
+    "pailful-keychain": {
+      "path": "ext/pailful-keychain"
+    }
   }
 }

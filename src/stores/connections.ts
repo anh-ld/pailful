@@ -48,11 +48,19 @@ async function store(list: Connection[]) {
   saved.set(list);
 }
 
+const reading = new Map<string, Promise<string | null>>();
+/** Requests that start together share one read, so macOS asks once. */
+function readOnce(id: string) {
+  const current = reading.get(id) ?? loadSecret(id).finally(() => reading.delete(id));
+  reading.set(id, current);
+  return current;
+}
+
 /** A connection with its secret, ready for requests. */
 export async function targetOf(id: string): Promise<S3Target> {
   const connection = connectionById(id);
   if (!connection) throw new Error("This connection no longer exists.");
-  const secret = secrets.get(id) ?? (await loadSecret(id));
+  const secret = secrets.get(id) ?? (await readOnce(id));
   if (!secret) throw new Error("No secret key is saved for this connection. Edit it and enter the secret key again.");
   secrets.set(id, secret);
   return { ...connection, secret };
@@ -63,7 +71,8 @@ export async function saveConnection(input: ConnectionInput, id?: string): Promi
   const { secret, ...fields } = input;
   // What the form does not show stays as it was.
   const connection: Connection = { ...connectionById(id ?? null), ...fields, id: id ?? crypto.randomUUID() };
-  const previous = secret && id ? await loadSecret(id) : null;
+  // A new secret must be saved even when macOS doesn't let the app read the old one.
+  const previous = secret && id ? (secrets.get(id) ?? (await loadSecret(id).catch(() => null))) : null;
   if (secret) await saveSecret(connection.id, secret);
   try {
     await store(id ? saved().map((c) => (c.id === id ? connection : c)) : [...saved(), connection]);

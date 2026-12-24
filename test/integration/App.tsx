@@ -84,6 +84,29 @@ const checks: Check[] = [
     await connections.removeConnection(id);
     equal(await loadSecret(id), null);
   }],
+  ["moves a secret an older version saved, to where only the app can read it", async () => {
+    const { deleteSecret, loadSecret, moveOldSecrets, saveSecret } = await import("../../src/lib/keychain");
+    const security = async (...args: string[]) => process.run("/usr/bin/security", args);
+    const old = (id: string) => ["-s", "com.anhld.pailful", "-a", id];
+    // An earlier run that failed can have left them.
+    for (const id of ["old-1", "old-2", "old-3"]) await deleteSecret(id);
+    for (const id of ["old-1", "old-2", "old-3"]) equal((await security("add-generic-password", ...old(id), "-w", `${id} secret`)).code, 0);
+    await saveSecret("old-3", "newer");
+    await moveOldSecrets(["old-1", "old-3"]);
+    equal(await Promise.all(["old-1", "old-2", "old-3", "none"].map(loadSecret)), ["old-1 secret", "old-2 secret", "newer", null]);
+    for (const id of ["old-1", "old-2", "old-3"]) equal((await security("find-generic-password", ...old(id))).code, 44);
+    // The new items don't trust the tool that every program can run.
+    const items = (await security("dump-keychain", "-a")).stdout.split(/^keychain: /m).filter((item) => item.includes('"com.anhld.pailful.secret-key"'));
+    equal([items.length >= 3, items.some((item) => item.includes("/usr/bin/security"))], [true, false]);
+    for (const id of ["old-1", "old-2", "old-3"]) await deleteSecret(id);
+    equal(await loadSecret("old-1"), null);
+    // An app update can't change what the build before it saved; here another program stands in for that build.
+    equal((await security("add-generic-password", "-s", "com.anhld.pailful.secret-key", "-a", "old-1", "-w", "before")).code, 0);
+    await saveSecret("old-1", "after");
+    equal(await loadSecret("old-1"), "after");
+    await deleteSecret("old-1");
+    equal(await loadSecret("old-1"), null);
+  }],
   ["tests a connection and explains a wrong secret or key", async () => {
     const target = await connections.targetOf(one);
     equal(await connections.testConnection(target), 3);

@@ -13,11 +13,11 @@ jobs:
     strategy:
       matrix:
         include:
-          - { runner: macos-26, arch: aarch64, components: macos-linker }
-          # nsh has no linker for Intel Macs, so that app keeps the parts it does not use.
+          - { runner: macos-26, arch: aarch64 }
           - { runner: macos-26-intel, arch: x64 }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    # Each step builds nsh with the Keychain module in ext/, which takes long.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
       - name: Check that the tag is the app's version
@@ -25,22 +25,20 @@ jobs:
       - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
         with:
           version: "0.10.1"
-          components: ${{ matrix.components }}
       - name: Test
         run: |
           nsh check
           for file in src/*/*.test.ts; do nsh test "$file"; done
       - name: Test moves, deletes and lost connections
-        run: |
-          # Without the runner's Rust, as below.
-          PATH="$(dirname "$(command -v nsh)"):$(dirname "$(command -v node)"):/usr/bin:/bin:/usr/sbin:/sbin" sh test/run.sh main moves network
+        run: sh test/run.sh main moves network
       # shortcut: ad hoc signed, so macOS asks before the first launch; use a Developer ID and notarize once there is one.
       - name: Package
         run: |
-          # Keeps the runner's Rust off the PATH, so nsh uses its prebuilt runner.
-          PATH="$(dirname "$(command -v nsh)"):/usr/bin:/bin:/usr/sbin:/sbin" nsh package --target macos --sign -
-          # The upload below skips hidden folders.
-          mv .nsh/out/*.tar.gz .
+          nsh package --target macos --sign -
+          # nsh signs without the hardened runtime, which keeps other programs from loading code into the app.
+          codesign --force --options runtime --sign - .nsh/out/Pailful.app
+          # The update must hold the app signed above. The upload below skips hidden folders.
+          COPYFILE_DISABLE=1 tar -czf "$(basename .nsh/out/*.tar.gz)" -C .nsh/out Pailful.app
       - name: Make the DMG
         env:
           ARCH: ${{ matrix.arch }}

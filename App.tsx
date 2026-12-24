@@ -18,6 +18,7 @@ import { Toasts } from "./src/components/toasts";
 import { Toolbar } from "./src/components/toolbar";
 import { TransferPanel } from "./src/components/transfer-panel";
 import { messageOf } from "./src/lib/format";
+import { moveOldSecrets } from "./src/lib/keychain";
 import * as browser from "./src/stores/browser";
 import { uploadDropped } from "./src/stores/commands";
 import { connections, loadConnections } from "./src/stores/connections";
@@ -129,6 +130,7 @@ async function start() {
   await restoreLayout();
   try {
     await loadConnections();
+    void moveOldSecrets(connections().map(({ id }) => id));
     void clearLeftovers().catch(() => {});
     await browser.restorePlace();
   } catch (error) {
