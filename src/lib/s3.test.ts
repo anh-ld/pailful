@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { deleteObjects, headObject, normalizeListing, parseBucketFilter, parseListPage, signedRequest } from "./s3";
+import { deleteObjects, headObject, listAll, listFolder, normalizeListing, parseBucketFilter, parseListPage, signedRequest } from "./s3";
 import { encodeKey, presignGet, sha256Hex, signHeaders } from "./sigv4";
 import type { S3Target } from "./types";
 
@@ -82,6 +82,24 @@ test("a request the server never answers ends", async () => {
   } finally {
     globalThis.fetch = realFetch;
     AbortSignal.timeout = realTimeout;
+  }
+});
+
+test("a listing with a key outside the folder is refused", async () => {
+  const realFetch = globalThis.fetch;
+  const answer = (...keys: string[]) => {
+    const body = `<ListBucketResult>${keys.map((key) => `<Contents><Key>${key}</Key><Size>1</Size></Contents>`).join("")}</ListBucketResult>`;
+    globalThis.fetch = (async () => new Response(body)) as unknown as typeof fetch;
+  };
+  try {
+    answer("photos/", "photos/a.txt");
+    expect((await listAll(custom, "b", "photos/")).map(({ key }) => key)).toEqual(["photos/", "photos/a.txt"]);
+    answer("photos/a.txt", "backup.db");
+    for (const list of [listAll, listFolder]) await expect(list(custom, "b", "photos/")).rejects.toThrow('"backup.db", which is not in "photos/"');
+    globalThis.fetch = (async () => new Response("<ListBucketResult><CommonPrefixes><Prefix>backups/</Prefix></CommonPrefixes></ListBucketResult>")) as unknown as typeof fetch;
+    await expect(listFolder(custom, "b", "photos/")).rejects.toThrow('"backups/", which is not in "photos/"');
+  } finally {
+    globalThis.fetch = realFetch;
   }
 });
 

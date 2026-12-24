@@ -183,6 +183,9 @@ async function listPages(
     for (const file of page.files) files.push(file);
     token = page.next;
   } while (token);
+  // Copies, moves and deletes act on these keys, and the user only agreed to this folder.
+  const stray = [...folders, ...files.map(({ key }) => key)].find((key) => !key.startsWith(prefix));
+  if (stray !== undefined) throw new S3Error("InvalidResponse", `The server listed "${stray}", which is not in "${prefix}".`);
   return { folders, files };
 }
 
