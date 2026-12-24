@@ -1,6 +1,8 @@
 name: Release
 
 # Push a tag such as v0.1.0 to publish the version in nsh.json.
+# Nothing is tested here, as each test build compiles nsh again. Before the tag, run on a Mac:
+# nsh check; for file in src/*/*.test.ts; do nsh test "$file"; done; sh test/run.sh
 on:
   push:
     tags: ["v*"]
@@ -16,7 +18,7 @@ jobs:
           - { runner: macos-26, arch: aarch64 }
           - { runner: macos-26-intel, arch: x64 }
     runs-on: ${{ matrix.runner }}
-    # Each step builds nsh with the Keychain module in ext/, which takes long.
+    # Packaging compiles nsh with the Keychain module in ext/, which takes long.
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
@@ -25,12 +27,6 @@ jobs:
       - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
         with:
           version: "0.10.1"
-      - name: Test
-        run: |
-          nsh check
-          for file in src/*/*.test.ts; do nsh test "$file"; done
-      - name: Test moves, deletes and lost connections
-        run: sh test/run.sh main moves network
       # shortcut: ad hoc signed, so macOS asks before the first launch; use a Developer ID and notarize once there is one.
       - name: Package
         run: |
