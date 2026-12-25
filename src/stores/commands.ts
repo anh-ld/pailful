@@ -9,10 +9,10 @@ import { friendlyConnectionError } from "../lib/connection-errors";
 import { filesUnder, type UploadItem } from "../lib/files";
 import { count, messageOf } from "../lib/format";
 import { baseName, localPath, parentPrefix, publicUrl } from "../lib/paths";
-import { createFolder, exists, headObject, presignedUrl } from "../lib/s3";
+import { createFolder, deleteBucket as removeBucket, exists, headObject, presignedUrl } from "../lib/s3";
 import type { Connection } from "../lib/types";
 import * as browser from "./browser";
-import { connectionById, isReadOnly, publicAddressOf, removeConnection, targetOf, testConnection } from "./connections";
+import { connectionById, isReadOnly, loadBuckets, publicAddressOf, removeConnection, targetOf, testConnection } from "./connections";
 import { openDialog } from "./dialogs";
 import { toast } from "./toasts";
 import { checkFree, enqueueDelete, enqueueDownload, enqueueDownloads, enqueueUploads, expand, failedIds, onlyDeletes, renameItem, retryJob, retryTransfer, type Location } from "./transfers";
@@ -274,12 +274,18 @@ async function copyLines(lines: string[], done: string) {
   toast.success(done);
 }
 
-/** Copies links that open the files without a key, for an hour. */
-export const copyLinks = (place: Location, keys: string[]) =>
+const EXPIRY_LABELS: Record<number, string> = { 900: "15 minutes", 3600: "1 hour", 86_400: "24 hours", 604_800: "7 days" };
+
+/** Copies links that open the files without a key, for `expires` seconds (default 1 hour). */
+export const copyLinks = (place: Location, keys: string[], expires = 3600) =>
   attempt("Copy", async () => {
     const target = await targetOf(place.connectionId);
     const many = keys.length > 1;
-    await copyLines(keys.map((key) => presignedUrl(target, place.bucket, key)), `${many ? `${keys.length} links` : "Link"} copied. Anyone with ${many ? "them" : "it"} can open the ${many ? "files" : "file"} for 1 hour.`);
+    const duration = EXPIRY_LABELS[expires] ?? `${expires} seconds`;
+    await copyLines(
+      keys.map((key) => presignedUrl(target, place.bucket, key, undefined, expires)),
+      `${many ? `${keys.length} links` : "Link"} copied. Anyone with ${many ? "them" : "it"} can open the ${many ? "files" : "file"} for ${duration}.`,
+    );
   });
 
 /** Copies the lasting addresses of files in a public bucket, and asks for the bucket's address first when it isn't known. */
@@ -295,6 +301,19 @@ export const copyPaths = (keys: string[]) =>
 
 export const copyS3Uri = (bucket: string, key = "") =>
   attempt("Copy", () => copyLines([`s3://${bucket}${key ? `/${key}` : ""}`], "s3:// URI copied"));
+
+export const copyS3Uris = (bucket: string, keys: string[]) =>
+  attempt("Copy", () => copyLines(keys.map((key) => `s3://${bucket}/${key}`), keys.length > 1 ? `${keys.length} s3:// URIs copied` : "s3:// URI copied"));
+
+export const deleteBucket = (connectionId: string, bucket: string) =>
+  attempt("Delete bucket", async () => {
+    if (!canChange({ connectionId, bucket, key: "" })) return;
+    if (!(await confirm(`Delete bucket “${bucket}”?`, "The bucket must be empty. You can't undo this.", "Delete"))) return;
+    await removeBucket(await targetOf(connectionId), bucket);
+    await loadBuckets(connectionId);
+    if (browser.connectionId() === connectionId && browser.bucket() === bucket) browser.openConnection(connectionId);
+    toast.success("Bucket deleted");
+  });
 
 export function open(key: string) {
   if (key.endsWith("/")) browser.openPrefix(key);

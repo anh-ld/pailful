@@ -9,7 +9,12 @@ export type DialogState =
   /** With `keys`, their links are copied once the address is saved. */
   | { kind: "publicAddress"; place: Location; keys: string[] }
   | { kind: "preview"; object: Location }
-  | { kind: "info"; object: Location; edit: boolean };
+  | { kind: "info"; object: Location; edit: boolean }
+  | { kind: "goToPath" }
+  | { kind: "quickSwitch" }
+  | { kind: "newBucket"; connectionId: string }
+  | { kind: "batchHeaders"; place: Location; keys: string[] }
+  | { kind: "multipartUploads"; connectionId: string; bucket: string };
 
 const current = signal<DialogState | null>(null);
 export const dialog = () => current();

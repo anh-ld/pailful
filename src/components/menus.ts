@@ -3,7 +3,7 @@ import { Application, Menu, Window } from "nsh/desktop";
 import { promptForUpdate } from "nsh/updater";
 import * as browser from "../stores/browser";
 import * as commands from "../stores/commands";
-import { isReadOnly } from "../stores/connections";
+import { connections, isReadOnly } from "../stores/connections";
 import { dialog, openDialog } from "../stores/dialogs";
 import { inspectorOpen, setInspectorOpen } from "../stores/layout";
 import { toast } from "../stores/toasts";
@@ -42,6 +42,8 @@ export function setMenuBar() {
         { label: "Upload Folder…", disabled: !canChange, onSelect: () => void commands.uploadFolder() },
         { type: "separator" },
         { label: "Get Info", shortcut: "mod+i", disabled: !inBucket || !browser.oneFileSelected(), onSelect: () => commands.info([...browser.selection()][0]!) },
+        { label: "Quick Switch…", shortcut: "mod+k", disabled: !free || !connections().length, onSelect: () => openDialog({ kind: "quickSwitch" }) },
+        { label: "Go to Path…", shortcut: "mod+shift+g", disabled: !inBucket, onSelect: () => openDialog({ kind: "goToPath" }) },
         { label: "Refresh", shortcut: "mod+r", disabled: !free, onSelect: browser.refresh },
         { type: "separator" },
         { role: "close" },

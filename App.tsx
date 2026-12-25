@@ -2,17 +2,22 @@ import { effect, mount, Notifications, signal, View } from "nsh";
 import { ResizablePanel, ResizablePanelGroup } from "nsh/base";
 import { Window } from "nsh/desktop";
 import { promptForUpdate } from "nsh/updater";
+import { BatchHeadersDialog } from "./src/components/batch-headers-dialog";
 import { BucketGrid } from "./src/components/bucket-grid";
 import { ConnectionDialog } from "./src/components/connection-dialog";
 import { CopyDialog } from "./src/components/copy-dialog";
 import { DeleteDialog } from "./src/components/delete-dialog";
+import { GoToPathDialog } from "./src/components/go-to-path-dialog";
 import { InfoDialog } from "./src/components/info-dialog";
 import { Inspector } from "./src/components/inspector";
 import { guardQuit, keepRunningInDock, setMenuBar } from "./src/components/menus";
+import { MultipartUploadsDialog } from "./src/components/multipart-uploads-dialog";
+import { NewBucketDialog } from "./src/components/new-bucket-dialog";
 import { ObjectTable } from "./src/components/object-table";
 import { PathBar } from "./src/components/path-bar";
 import { PreviewDialog } from "./src/components/preview-dialog";
 import { PublicAddressDialog } from "./src/components/public-address-dialog";
+import { QuickSwitchDialog } from "./src/components/quick-switch-dialog";
 import { Sidebar } from "./src/components/sidebar";
 import { Toasts } from "./src/components/toasts";
 import { Toolbar } from "./src/components/toolbar";
@@ -105,6 +110,11 @@ function renderDialog(state: DialogState) {
   if (state.kind === "copy") return <CopyDialog from={state.from} keys={state.keys} move={state.move} onClose={close} />;
   if (state.kind === "publicAddress") return <PublicAddressDialog place={state.place} keys={state.keys} onClose={close} />;
   if (state.kind === "preview") return <PreviewDialog object={state.object} onClose={close} />;
+  if (state.kind === "goToPath") return <GoToPathDialog onClose={close} />;
+  if (state.kind === "quickSwitch") return <QuickSwitchDialog onClose={close} />;
+  if (state.kind === "newBucket") return <NewBucketDialog connectionId={state.connectionId} onClose={close} />;
+  if (state.kind === "batchHeaders") return <BatchHeadersDialog place={state.place} keys={state.keys} onClose={close} />;
+  if (state.kind === "multipartUploads") return <MultipartUploadsDialog connectionId={state.connectionId} bucket={state.bucket} onClose={close} />;
   return <InfoDialog object={state.object} edit={state.edit} onClose={close} />;
 }
 

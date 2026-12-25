@@ -43,6 +43,7 @@ export function BucketGrid(props: { connectionId: string }) {
         <Text class="text-sm text-muted-foreground">{buckets()?.state === "ready" ? count(list().length, "bucket") : ""}</Text>
         <View class="flex-1" />
         <Glass class="h-9 flex-row items-center px-0.5">
+          <IconButton icon="plus" label="New bucket" disabled={!!connection()?.readOnly} onPress={() => openDialog({ kind: "newBucket", connectionId: props.connectionId })} />
           <IconButton icon="refresh" label="Refresh (⌘R)" onPress={browser.refresh} />
           <IconButton icon="more" label="Connection actions" onPress={() => showConnectionMenu(connection()!)} />
         </Glass>

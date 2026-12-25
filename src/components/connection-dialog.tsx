@@ -16,13 +16,37 @@ import { Select } from "../ui/select";
 export const PROVIDERS: { value: Provider; title: string }[] = [
   { value: "aws", title: "AWS S3" },
   { value: "r2", title: "Cloudflare R2" },
+  { value: "b2", title: "Backblaze B2" },
+  { value: "spaces", title: "DigitalOcean Spaces" },
   { value: "hetzner", title: "Hetzner Object Storage" },
+  { value: "wasabi", title: "Wasabi" },
+  { value: "tigris", title: "Tigris" },
+  { value: "scaleway", title: "Scaleway Object Storage" },
+  { value: "minio", title: "MinIO" },
   { value: "custom", title: "S3-Compatible" },
 ];
-const ENDPOINT_EXAMPLE = {
+const DEFAULT_REGION: Record<Provider, string> = {
+  aws: "us-east-1",
+  r2: "auto",
+  b2: "us-west-004",
+  spaces: "nyc3",
+  hetzner: "us-east-1",
+  wasabi: "us-east-1",
+  tigris: "auto",
+  scaleway: "fr-par",
+  minio: "us-east-1",
+  custom: "us-east-1",
+};
+const ENDPOINT_EXAMPLE: Record<Provider, string> = {
   aws: "",
   r2: "https://<account>.r2.cloudflarestorage.com",
+  b2: "https://s3.us-west-004.backblazeb2.com",
+  spaces: "https://nyc3.digitaloceanspaces.com",
   hetzner: "https://fsn1.your-objectstorage.com",
+  wasabi: "https://s3.us-east-1.wasabisys.com",
+  tigris: "https://fly.storage.tigris.dev",
+  scaleway: "https://s3.fr-par.scw.cloud",
+  minio: "http://127.0.0.1:9000",
   custom: "https://s3.example.com",
 };
 const r2Endpoint = (account: string) => `https://${account}.r2.cloudflarestorage.com`;
@@ -38,6 +62,7 @@ export function ConnectionDialog(props: { connection: Connection | null; onClose
     secret: "",
     bucketFilter: existing?.bucketFilter ?? "",
     readOnly: existing?.readOnly ?? false,
+    pathStyle: existing?.pathStyle ?? true,
     color: (existing?.color ?? null) as ConnectionColor | null,
   });
   const account = signal(/^https:\/\/([^.]+)\.r2\./.exec(existing?.endpoint ?? "")?.[1] ?? "");
@@ -47,7 +72,7 @@ export function ConnectionDialog(props: { connection: Connection | null; onClose
   const set = (key: keyof ReturnType<typeof form>) => (value: string) => change({ [key]: value });
   const changeProvider = (value: string) => {
     const provider = value as Provider;
-    change({ provider, region: provider === "r2" ? "auto" : "us-east-1" });
+    change({ provider, region: DEFAULT_REGION[provider] });
     if (provider === "r2" && account().trim()) change({ endpoint: r2Endpoint(account().trim()) });
   };
   const changeAccount = (value: string) => {
@@ -61,7 +86,7 @@ export function ConnectionDialog(props: { connection: Connection | null; onClose
     return !!(name.trim() && region.trim() && accessKeyId.trim() && (existing || secret.trim()) && (!needsEndpoint() || endpoint.trim()));
   };
   const input = (): ConnectionInput => {
-    const { name, provider, region, endpoint, accessKeyId, secret, bucketFilter, readOnly, color } = form();
+    const { name, provider, region, endpoint, accessKeyId, secret, bucketFilter, readOnly, pathStyle, color } = form();
     return {
       name: name.trim(),
       provider,
@@ -71,6 +96,7 @@ export function ConnectionDialog(props: { connection: Connection | null; onClose
       secret: secret.trim(),
       bucketFilter: bucketFilter.trim() || null,
       readOnly,
+      pathStyle,
       color,
     };
   };
@@ -187,6 +213,20 @@ export function ConnectionDialog(props: { connection: Connection | null; onClose
             </Each>
           </View>
         </Field>
+        <If when={needsEndpoint()}>
+          <Switch
+            checked={form().pathStyle}
+            onChange={({ checked }) => change({ pathStyle: checked })}
+            class="flex-row items-center gap-2 pt-1 pb-1"
+            trackClass="w-[34px] rounded-full bg-input p-0.5 transition-colors checked:bg-primary"
+            thumbClass="size-4 rounded-full bg-white shadow-sm transition-transform checked:translate-x-[14px]"
+          >
+            <View class="flex-1">
+              <Text class="text-sm text-foreground">Path-style URLs</Text>
+              <Text class="text-xs text-muted-foreground">Use endpoint/bucket/key instead of bucket.endpoint/key.</Text>
+            </View>
+          </Switch>
+        </If>
         <Switch
           checked={form().readOnly}
           onChange={({ checked }) => change({ readOnly: checked })}

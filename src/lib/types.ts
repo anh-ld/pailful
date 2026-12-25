@@ -1,4 +1,4 @@
-export type Provider = "aws" | "r2" | "hetzner" | "custom";
+export type Provider = "aws" | "r2" | "hetzner" | "b2" | "spaces" | "wasabi" | "minio" | "tigris" | "scaleway" | "custom";
 export type ConnectionColor = "red" | "orange" | "yellow" | "green" | "blue" | "purple";
 
 export const CONNECTION_COLORS: Record<ConnectionColor, { label: string; hex: string }> = {
@@ -21,6 +21,8 @@ export interface Connection {
   bucketFilter: string | null;
   /** Nothing in its buckets can be changed from here. */
   readOnly?: boolean;
+  /** Use path-style URLs (endpoint/bucket/key) instead of virtual-hosted style. Defaults to true for custom endpoints. */
+  pathStyle?: boolean;
   /** Optional color tag shown beside the connection name. */
   color?: ConnectionColor | null;
   /** Bucket names pinned to the top of the sidebar and grid. */

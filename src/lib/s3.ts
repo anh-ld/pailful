@@ -46,12 +46,15 @@ function address(target: S3Target, bucket: string) {
     const host = `s3.${target.region}.amazonaws.com`;
     // A dot in the bucket name breaks the wildcard TLS certificate, so those stay path-style.
     if (!bucket) return { origin: `https://${host}`, base: "" };
-    if (bucket.includes(".")) return { origin: `https://${host}`, base: `/${encode(bucket)}` };
+    if (target.pathStyle === true || bucket.includes(".")) return { origin: `https://${host}`, base: `/${encode(bucket)}` };
     return { origin: `https://${bucket}.${host}`, base: "" };
   }
   if (!target.endpoint) throw new S3Error("MissingEndpoint", "This connection has no endpoint.");
   const url = new URL(target.endpoint);
   const base = url.pathname.replace(/\/+$/, "");
+  if (target.pathStyle === false && bucket && !bucket.includes(".")) {
+    return { origin: `${url.protocol}//${encode(bucket)}.${url.host}`, base };
+  }
   return { origin: `${url.protocol}//${url.host}`, base: bucket ? `${base}/${encode(bucket)}` : base };
 }
 
@@ -60,7 +63,7 @@ const md5Base64 = (data: string) => createHash("md5").update(data).digest("base6
 const signing = (target: S3Target) => ({
   accessKeyId: target.accessKeyId,
   secret: target.secret,
-  region: target.provider === "r2" ? "auto" : target.region,
+  region: target.provider === "r2" || (target.provider === "tigris" && (!target.region || target.region === "auto")) ? "auto" : target.region,
 });
 
 /** Both ways to send a request come through here, so nothing gets past a read-only connection. */
@@ -314,10 +317,10 @@ export async function deleteObjects(
 /** What an object is now: a source that changed after its copy began must not be deleted. */
 export const versionOf = (object: { etag?: string | null; lastModified: string | null; size: number }) => `${object.etag} ${object.lastModified} ${object.size}`;
 
-/** A link to an object for an hour. With `contentType` the server must send it as that type, whatever it was uploaded as. */
-export function presignedUrl(target: S3Target, bucket: string, key: string, contentType?: string) {
+/** A link to an object for `expires` seconds (default 1 hour). With `contentType` the server must send it as that type, whatever it was uploaded as. */
+export function presignedUrl(target: S3Target, bucket: string, key: string, contentType?: string, expires = 3600) {
   const { origin, base } = address(target, bucket);
-  return presignGet(signing(target), origin, `${base}/${encodeKey(key)}`, 3600, contentType ? { "response-content-type": contentType } : {});
+  return presignGet(signing(target), origin, `${base}/${encodeKey(key)}`, expires, contentType ? { "response-content-type": contentType } : {});
 }
 
 /** The first `maxBytes` of an object that has `size` bytes. */
@@ -391,6 +394,63 @@ export async function completeMultipart(
     .join("");
   const body = `<CompleteMultipartUpload xmlns="http://s3.amazonaws.com/doc/2006-03-01/">${parts}</CompleteMultipartUpload>`;
   await sendForXml(target, bucket, key, { method: "POST", query: { uploadId }, body, signal });
+}
+
+export async function createBucket(target: S3Target, bucket: string) {
+  const needsRegion = target.provider === "aws" && target.region && target.region !== "us-east-1";
+  const body = needsRegion
+    ? `<CreateBucketConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><LocationConstraint>${escapeXml(target.region)}</LocationConstraint></CreateBucketConfiguration>`
+    : undefined;
+  await send(target, bucket, "", {
+    method: "PUT",
+    headers: body ? { "content-type": "application/xml" } : undefined,
+    body,
+  });
+}
+
+export async function deleteBucket(target: S3Target, bucket: string) {
+  await send(target, bucket, "", { method: "DELETE" });
+}
+
+export interface MultipartUploadInfo {
+  key: string;
+  uploadId: string;
+  initiated: string | null;
+}
+
+export function parseMultipartUploadsPage(body: string): {
+  uploads: MultipartUploadInfo[];
+  truncated: boolean;
+  nextKeyMarker: string | null;
+  nextUploadIdMarker: string | null;
+} {
+  return {
+    uploads: blocks(body, "Upload").map((b) => ({
+      key: text(b, "Key") ?? "",
+      uploadId: text(b, "UploadId") ?? "",
+      initiated: text(b, "Initiated"),
+    })),
+    truncated: text(body, "IsTruncated") === "true",
+    nextKeyMarker: text(body, "NextKeyMarker"),
+    nextUploadIdMarker: text(body, "NextUploadIdMarker"),
+  };
+}
+
+export async function listMultipartUploads(target: S3Target, bucket: string, signal?: AbortSignal): Promise<MultipartUploadInfo[]> {
+  const all: MultipartUploadInfo[] = [];
+  let keyMarker: string | null = null;
+  let uploadIdMarker: string | null = null;
+  do {
+    const query: Record<string, string> = { uploads: "" };
+    if (keyMarker) query["key-marker"] = keyMarker;
+    if (uploadIdMarker) query["upload-id-marker"] = uploadIdMarker;
+    const page = parseMultipartUploadsPage(await sendForXml(target, bucket, "", { query, signal }));
+    for (const upload of page.uploads) all.push(upload);
+    if (!page.truncated) break;
+    keyMarker = page.nextKeyMarker;
+    uploadIdMarker = page.nextUploadIdMarker;
+  } while (keyMarker || uploadIdMarker);
+  return all;
 }
 
 export async function abortMultipart(target: S3Target, bucket: string, key: string, uploadId: string) {

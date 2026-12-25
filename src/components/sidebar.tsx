@@ -4,7 +4,7 @@ import { version } from "../../nsh.json";
 import { CONNECTION_COLORS, type Connection } from "../lib/types";
 import * as browser from "../stores/browser";
 import * as commands from "../stores/commands";
-import { bucketListOf, bucketsOf, connections, isBucketPinned, togglePinBucket } from "../stores/connections";
+import { bucketListOf, bucketsOf, connections, isBucketPinned, isReadOnly, togglePinBucket } from "../stores/connections";
 import { openDialog } from "../stores/dialogs";
 import { IconButton } from "../ui/button";
 import { Glass } from "../ui/glass";
@@ -16,6 +16,7 @@ const providerIcon = (connection: Connection): IconName => (connection.provider 
 export const showConnectionMenu = (connection: Connection, at?: { x: number; y: number }) =>
   void Menu.popup(
     [
+      !connection.readOnly && { label: "New Bucket…", symbol: "plus.rectangle.on.folder", onSelect: () => openDialog({ kind: "newBucket", connectionId: connection.id }) },
       { label: "Edit…", symbol: "pencil", onSelect: () => openDialog({ kind: "connection", connection }) },
       { label: "Test", symbol: "wifi", onSelect: () => void commands.testSaved(connection) },
       { type: "separator" },
@@ -26,13 +27,17 @@ export const showConnectionMenu = (connection: Connection, at?: { x: number; y: 
 
 export const showBucketMenu = (connectionId: string, bucket: string, at?: { x: number; y: number }) => {
   const pinned = isBucketPinned(connectionId, bucket);
+  const canChange = !isReadOnly(connectionId);
   void Menu.popup(
     [
       { label: pinned ? "Unpin Bucket" : "Pin Bucket", symbol: pinned ? "pin.slash" : "pin", onSelect: () => void togglePinBucket(connectionId, bucket) },
       { label: "Public Address…", symbol: "globe", onSelect: () => openDialog({ kind: "publicAddress", place: { connectionId, bucket, key: "" }, keys: [] }) },
       { label: "Copy s3:// URI", symbol: "text.quote", onSelect: () => void commands.copyS3Uri(bucket) },
+      canChange && { label: "Incomplete Uploads…", symbol: "tray.full", onSelect: () => openDialog({ kind: "multipartUploads", connectionId, bucket }) },
       { type: "separator" },
       { label: "Refresh", symbol: "arrow.clockwise", onSelect: browser.refresh },
+      canChange && { type: "separator" },
+      canChange && { label: "Delete Bucket…", symbol: "trash", destructive: true, onSelect: () => void commands.deleteBucket(connectionId, bucket) },
     ],
     at,
   );

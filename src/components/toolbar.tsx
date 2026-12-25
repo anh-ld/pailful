@@ -28,7 +28,18 @@ export function copyActions(keys: string[]): (MenuItem | false)[] {
   const files = !!place && !keys.some((key) => key.endsWith("/"));
   return [
     files && { label: "Copy Link", symbol: "link", onSelect: () => void commands.copyLinks(place, keys) },
+    files && {
+      label: "Copy Link With Expiry",
+      symbol: "clock",
+      submenu: [
+        { label: "15 Minutes", onSelect: () => void commands.copyLinks(place, keys, 900) },
+        { label: "1 Hour", onSelect: () => void commands.copyLinks(place, keys, 3600) },
+        { label: "24 Hours", onSelect: () => void commands.copyLinks(place, keys, 86_400) },
+        { label: "7 Days", onSelect: () => void commands.copyLinks(place, keys, 604_800) },
+      ],
+    },
     files && { label: "Copy Public URL", symbol: "globe", onSelect: () => void commands.copyPublicUrls(place, keys) },
+    !!place && { label: "Copy s3:// URI", symbol: "externaldrive", onSelect: () => void commands.copyS3Uris(place.bucket, keys) },
     { label: "Copy Path", symbol: "text.quote", onSelect: () => void commands.copyPaths(keys) },
   ];
 }
@@ -54,6 +65,11 @@ export function itemActions(keys: string[]): (MenuItem | false)[] {
     file && { type: "separator" },
     file && { label: "Get Info", symbol: "info.circle", onSelect: () => commands.info(key!) },
     canChange && file && { label: "Edit Headers…", symbol: "slider.horizontal.3", onSelect: () => commands.info(key!, true) },
+    canChange && keys.length > 1 && !keys.some((other) => other.endsWith("/")) && {
+      label: "Edit Headers…",
+      symbol: "slider.horizontal.3",
+      onSelect: () => openDialog({ kind: "batchHeaders", place: browser.place()!, keys }),
+    },
     canChange && { type: "separator" },
     canChange && { label: "Delete…", symbol: "trash", destructive: true, onSelect: () => void commands.remove(keys) },
   ];
@@ -68,6 +84,7 @@ export const showActions = (at?: { x: number; y: number }, keys = [...browser.se
     canChange && { label: "Upload Files…", symbol: "doc.badge.plus", onSelect: () => void commands.uploadFiles() },
     canChange && { label: "Upload Folder…", symbol: "arrow.up.folder", onSelect: () => void commands.uploadFolder() },
     place && { label: "Public Address…", symbol: "globe", onSelect: () => openDialog({ kind: "publicAddress", place, keys: [] }) },
+    place && canChange && { label: "Incomplete Uploads…", symbol: "tray.full", onSelect: () => openDialog({ kind: "multipartUploads", connectionId: place.connectionId, bucket: place.bucket }) },
     ...(keys.length ? [{ type: "separator" } as const, ...itemActions(keys)] : []),
   ], at);
 };

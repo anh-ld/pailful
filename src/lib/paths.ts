@@ -32,6 +32,27 @@ export function publicAddress(text: string) {
 }
 export const publicUrl = (address: string, key: string) => `${address}/${encodeKey(key)}`;
 
+/** Parses a user-entered folder path or s3:// URI into an optional bucket name and normalized folder prefix. */
+export function parseS3Path(raw: string): { bucket?: string; prefix: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { prefix: "" };
+  let bucket: string | undefined;
+  let rest = trimmed;
+  if (/^s3:\/\//i.test(rest)) {
+    rest = rest.slice(5);
+    const slash = rest.indexOf("/");
+    if (slash < 0) {
+      bucket = rest.trim() || undefined;
+      return { bucket, prefix: "" };
+    }
+    bucket = rest.slice(0, slash).trim() || undefined;
+    rest = rest.slice(slash + 1);
+  }
+  const clean = rest.replace(/^\/+/, "");
+  if (!clean) return { bucket, prefix: "" };
+  return { bucket, prefix: clean.endsWith("/") ? clean : `${clean}/` };
+}
+
 /** How macOS compares file names by default: `A.txt` and `a.txt` are one file. */
 export const pathIdentity = (path: string) => path.normalize("NFC").toLowerCase();
 

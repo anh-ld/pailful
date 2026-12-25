@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { quote } from "./curl";
-import { copyProblem, localPath, parentPrefix, publicAddress, publicUrl, withScheme } from "./paths";
+import { copyProblem, localPath, parentPrefix, parseS3Path, publicAddress, publicUrl, withScheme } from "./paths";
 import type { Connection } from "./types";
 
 const connection = (id: string, endpoint: string): Connection => ({
@@ -42,4 +42,13 @@ test("a public address is cleaned up, and links under it are encoded", () => {
   expect(publicAddress("http://localhost:9000/files//")).toBe("http://localhost:9000/files");
   for (const bad of ["", "ftp://a.com", "https://a.com/?x=1", "not a host"]) expect(publicAddress(bad)).toBe(null);
   expect(publicUrl("https://cdn.example.com", "a b/é#1.png")).toBe("https://cdn.example.com/a%20b/%C3%A9%231.png");
+});
+
+test("parses folder paths and s3:// URIs", () => {
+  expect(parseS3Path("")).toEqual({ prefix: "" });
+  expect(parseS3Path("  /docs/2026 ")).toEqual({ bucket: undefined, prefix: "docs/2026/" });
+  expect(parseS3Path("s3://my-bucket")).toEqual({ bucket: "my-bucket", prefix: "" });
+  expect(parseS3Path("s3://my-bucket/")).toEqual({ bucket: "my-bucket", prefix: "" });
+  expect(parseS3Path("s3://my-bucket/a/b")).toEqual({ bucket: "my-bucket", prefix: "a/b/" });
+  expect(parseS3Path("s3://my-bucket/a/b/")).toEqual({ bucket: "my-bucket", prefix: "a/b/" });
 });

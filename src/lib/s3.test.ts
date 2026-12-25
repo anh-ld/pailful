@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { deleteObjects, headObject, listAll, listFolder, normalizeListing, parseBucketFilter, parseListPage, signedRequest } from "./s3";
+import { deleteObjects, headObject, listAll, listFolder, normalizeListing, parseBucketFilter, parseListPage, parseMultipartUploadsPage, presignedUrl, signedRequest } from "./s3";
 import { encodeKey, presignGet, sha256Hex, signHeaders } from "./sigv4";
 import type { S3Target } from "./types";
 
@@ -122,4 +122,25 @@ test("reads a listing page and turns placeholders into folders", () => {
 test("splits a bucket list on every separator, in order", () => {
   expect(parseBucketFilter("a, b;c\nd")).toEqual(["a", "b", "c", "d"]);
   expect(parseBucketFilter("  ")).toBe(null);
+});
+
+test("supports pathStyle toggle and custom presigned expiry", () => {
+  const awsPathStyle: S3Target = { ...custom, provider: "aws", endpoint: null, region: "eu-west-1", pathStyle: true };
+  expect(signedRequest(awsPathStyle, "b", "k").url).toBe("https://s3.eu-west-1.amazonaws.com/b/k");
+  const customVhost: S3Target = { ...custom, endpoint: "https://s3.example.com", pathStyle: false };
+  expect(signedRequest(customVhost, "mybucket", "k").url).toBe("https://mybucket.s3.example.com/k");
+  expect(presignedUrl(custom, "b", "k", undefined, 900)).toContain("X-Amz-Expires=900");
+});
+
+test("parses multipart upload listings", () => {
+  const page = parseMultipartUploadsPage(
+    `<ListMultipartUploadsResult><IsTruncated>true</IsTruncated><NextKeyMarker>a.bin</NextKeyMarker><NextUploadIdMarker>u1</NextUploadIdMarker>
+     <Upload><Key>a.bin</Key><UploadId>u1</UploadId><Initiated>2026-01-01T00:00:00.000Z</Initiated></Upload></ListMultipartUploadsResult>`,
+  );
+  expect(page).toEqual({
+    uploads: [{ key: "a.bin", uploadId: "u1", initiated: "2026-01-01T00:00:00.000Z" }],
+    truncated: true,
+    nextKeyMarker: "a.bin",
+    nextUploadIdMarker: "u1",
+  });
 });
