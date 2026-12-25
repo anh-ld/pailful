@@ -1,4 +1,5 @@
-import { computed, Scroll, Text, View } from "nsh";
+import { computed, openUrl, Scroll, Text, View } from "nsh";
+import { Button as PressArea } from "nsh/base";
 import { Menu } from "nsh/desktop";
 import { version } from "../../nsh.json";
 import { CONNECTION_COLORS, type Connection } from "../lib/types";
@@ -6,8 +7,10 @@ import * as browser from "../stores/browser";
 import * as commands from "../stores/commands";
 import { bucketListOf, bucketsOf, connections, isBucketPinned, isReadOnly, togglePinBucket } from "../stores/connections";
 import { openDialog } from "../stores/dialogs";
+import { toast } from "../stores/toasts";
 import { IconButton } from "../ui/button";
 import { ListRow } from "../ui/list-row";
+import { Tip } from "../ui/tip";
 import type { IconName } from "../ui/icon";
 
 const providerIcon = (connection: Connection): IconName => (connection.provider === "custom" ? "server" : "cloud");
@@ -78,7 +81,7 @@ export function Sidebar() {
       <View class="h-13 flex-row items-center justify-end pr-2.5 pl-2" desktop={{ windowDrag: true }}>
         <IconButton icon="plus" label="New connection" onPress={() => openDialog({ kind: "connection", connection: null })} />
       </View>
-      <Scroll class="flex-1" contentClass="gap-px px-2.5 pt-0.5 pb-3">
+      <Scroll class="flex-1" contentClass="min-h-full gap-px px-2.5 pt-0.5 pb-3">
         <If when={favorites().length > 0}>
           <View class="gap-px pb-1">
             <Text class="px-2.5 pt-1 pb-1 text-[11px] font-semibold text-muted-foreground">Favorites</Text>
@@ -124,9 +127,25 @@ export function Sidebar() {
         <If when={!connections().length}>
           <Text class="px-2.5 pt-1 text-sm text-muted-foreground">No connections yet. Click + to add one.</Text>
         </If>
+        <View
+          class="min-h-8 flex-1"
+          onContextMenu={(event) =>
+            void Menu.popup(
+              [{ label: "New Connection…", symbol: "plus", onSelect: () => openDialog({ kind: "connection", connection: null }) }],
+              event.pagePosition,
+            )
+          }
+        />
       </Scroll>
-      <View class="border-t border-border/50 px-3 py-1.5">
+      <View class="flex-row items-center justify-between border-t border-border/50 px-3 py-1.5">
         <Text class="text-[11px] text-muted-foreground/75">v{version}</Text>
+        <PressArea
+          tooltip={<Tip text="github.com/anh-ld" />}
+          onPress={() => void openUrl("https://github.com/anh-ld").catch((error) => toast.error(`Couldn't open the browser: ${error}`))}
+          class="rounded px-1 py-0.5 active:opacity-60 focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Text class="text-[11px] text-muted-foreground/75 hover:text-foreground">@anh-ld</Text>
+        </PressArea>
       </View>
     </View>
   );
