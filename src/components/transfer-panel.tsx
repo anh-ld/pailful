@@ -1,7 +1,7 @@
 import { List, Scroll, Text, View } from "nsh";
 import { Progress } from "nsh/base";
-import { count, formatSize } from "../lib/format";
-import { copyLinks, copyPublicUrls, retry } from "../stores/commands";
+import { count, formatEta, formatSize, formatSpeed } from "../lib/format";
+import { copyLinks, copyPublicUrls, revealInFinder, retry, retryAllFailed } from "../stores/commands";
 import { publicAddressOf } from "../stores/connections";
 import * as transfers from "../stores/transfers";
 import type { Transfer } from "../stores/transfers";
@@ -22,6 +22,12 @@ function TransferRow(props: { transfer: Transfer }) {
   const amount = (value: number) => (transfer().kind === "delete" ? count(value, "item") : formatSize(value));
   const percent = () => Math.min(100, Math.round((state().loaded / state().total) * 100));
   const showsBar = () => state().status === "running" && state().total > 0;
+  const speedText = () => {
+    const { rate, loaded, total } = state();
+    if (transfer().kind === "delete" || rate <= 0) return "";
+    const eta = total > loaded ? formatEta((total - loaded) / rate) : "";
+    return ` · ${formatSpeed(rate)}${eta ? ` · ${eta} left` : ""}`;
+  };
   return (
     <View class="gap-1 border-b border-border px-3 py-2">
       <View class="flex-row items-center gap-2">
@@ -33,6 +39,9 @@ function TransferRow(props: { transfer: Transfer }) {
             const isPublic = () => !!publicAddressOf(to().connectionId, to().bucket);
             return <IconButton icon="link" label={isPublic() ? "Copy public URL" : "Copy link"} small onPress={() => void (isPublic() ? copyPublicUrls : copyLinks)(to(), [to().key])} />;
           }}
+        </If>
+        <If when={transfer().kind === "download" && state().status === "done" ? transfer().localPath : null}>
+          {(path) => <IconButton icon="folder" label="Reveal in Finder" small onPress={() => void revealInFinder(path())} />}
         </If>
         <If when={state().status === "done"}><Icon name="check" tone="success" /></If>
         <If when={state().status === "failed"}><Icon name="warning" tone="destructive" /></If>
@@ -57,7 +66,7 @@ function TransferRow(props: { transfer: Transfer }) {
       >
         <View class="flex-row items-center gap-2">
           <Progress value={percent()} accessibilityLabel={transfer().name} class="flex-1" trackClass="h-1 rounded-full bg-accent" indicatorClass="h-1 rounded-full bg-primary" />
-          <Text class="text-xs text-muted-foreground">{amount(state().loaded)} of {amount(state().total)} · {percent()}%</Text>
+          <Text class="text-xs text-muted-foreground">{amount(state().loaded)} of {amount(state().total)} · {percent()}%{speedText()}</Text>
         </View>
       </If>
     </View>
@@ -88,7 +97,17 @@ export function TransferPanel() {
           <Scroll class="max-h-72 border-t border-border">
             <List viewport="parent" estimatedItemSize={64} each={transfers.transfers()} keyExtractor={(transfer) => transfer.id}>{(transfer) => <TransferRow transfer={transfer()} />}</List>
           </Scroll>
-          <View class="flex-row justify-end p-2"><Button label="Clear Finished" variant="ghost" onPress={transfers.clearFinished} /></View>
+          <View class="flex-row items-center justify-end gap-1 p-2">
+            <If when={transfers.activeCount() > 0}>
+              <Button label="Cancel All" variant="ghost" onPress={transfers.cancelAll} />
+            </If>
+            <If when={transfers.failedCount() > 0}>
+              <Button label="Retry Failed" variant="ghost" onPress={() => void retryAllFailed()} />
+            </If>
+            <If when={transfers.hasFinished()}>
+              <Button label="Clear Finished" variant="ghost" onPress={transfers.clearFinished} />
+            </If>
+          </View>
         </If>
       </Glass>
     </If>

@@ -1,4 +1,4 @@
-import { Text } from "nsh";
+import { Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Icon, type IconName } from "./icon";
 import { Spinner } from "./status";
@@ -9,6 +9,10 @@ export function ListRow(props: {
   icon: IconName;
   selected?: boolean;
   indent?: number;
+  /** Optional macOS-style color tag dot shown at the end of the row. */
+  dotColor?: string;
+  /** Shows a small pin badge at the end of the row. */
+  pinned?: boolean;
   /** Its content is loading. */
   busy?: boolean;
   onPress: () => void;
@@ -24,6 +28,8 @@ export function ListRow(props: {
     >
       <Icon name={props.icon} tone={props.selected ? "primary" : "default"} />
       <Text class={`flex-1 truncate text-sm ${props.selected ? "font-medium text-primary" : "text-foreground"}`}>{props.label}</Text>
+      <If when={props.pinned}><Icon name="pin" tone="muted" small /></If>
+      <If when={props.dotColor}>{(color) => <View class="size-2 shrink-0 rounded-full" style={{ backgroundColor: color() }} />}</If>
       <If when={props.busy}><Spinner small /></If>
     </Button>
   );

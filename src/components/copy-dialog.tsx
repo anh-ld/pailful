@@ -148,9 +148,15 @@ export function CopyDialog(props: { from: Location; keys: string[]; move: boolea
       const to = { connectionId: connectionId(), bucket: bucket()!, key: chosen() };
       working.set(true);
       try {
-        if (!(await mayReplace(to, keys.map((key) => baseName(key) + (key.endsWith("/") ? "/" : ""))))) return;
+        const choice = await mayReplace(to, keys.map((key) => baseName(key) + (key.endsWith("/") ? "/" : "")));
+        if (choice.action === "cancel") return;
+        const kept = choice.action === "skip" ? keys.filter((key) => !choice.taken.has(baseName(key) + (key.endsWith("/") ? "/" : ""))) : keys;
+        if (!kept.length) {
+          toast.info("All selected items already exist and were skipped.");
+          return props.onClose();
+        }
         if (cancel.signal.aborted) return;
-        await enqueueCopies(from, keys, to, move, cancel.signal);
+        await enqueueCopies(from, kept, to, move, cancel.signal);
         toast.info(move ? "Moving. Each original is removed once its copy is done." : "Copying.");
         props.onClose();
       } catch (error) {

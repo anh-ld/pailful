@@ -1,10 +1,10 @@
 import { Scroll, Text, View } from "nsh";
 import { Menu } from "nsh/desktop";
 import { version } from "../../nsh.json";
-import type { Connection } from "../lib/types";
+import { CONNECTION_COLORS, type Connection } from "../lib/types";
 import * as browser from "../stores/browser";
 import * as commands from "../stores/commands";
-import { bucketListOf, bucketsOf, connections } from "../stores/connections";
+import { bucketListOf, bucketsOf, connections, isBucketPinned, togglePinBucket } from "../stores/connections";
 import { openDialog } from "../stores/dialogs";
 import { IconButton } from "../ui/button";
 import { Glass } from "../ui/glass";
@@ -24,6 +24,20 @@ export const showConnectionMenu = (connection: Connection, at?: { x: number; y: 
     at,
   );
 
+export const showBucketMenu = (connectionId: string, bucket: string, at?: { x: number; y: number }) => {
+  const pinned = isBucketPinned(connectionId, bucket);
+  void Menu.popup(
+    [
+      { label: pinned ? "Unpin Bucket" : "Pin Bucket", symbol: pinned ? "pin.slash" : "pin", onSelect: () => void togglePinBucket(connectionId, bucket) },
+      { label: "Public Address…", symbol: "globe", onSelect: () => openDialog({ kind: "publicAddress", place: { connectionId, bucket, key: "" }, keys: [] }) },
+      { label: "Copy s3:// URI", symbol: "text.quote", onSelect: () => void commands.copyS3Uri(bucket) },
+      { type: "separator" },
+      { label: "Refresh", symbol: "arrow.clockwise", onSelect: browser.refresh },
+    ],
+    at,
+  );
+};
+
 function Buckets(props: { connectionId: string }) {
   const buckets = () => bucketsOf(props.connectionId);
   const list = () => bucketListOf(props.connectionId);
@@ -35,8 +49,10 @@ function Buckets(props: { connectionId: string }) {
             label={item().name}
             icon="bucket"
             indent={1}
+            pinned={isBucketPinned(props.connectionId, item().name)}
             selected={browser.bucket() === item().name}
             onPress={() => browser.openBucket(props.connectionId, item().name)}
+            onMenu={(at) => showBucketMenu(props.connectionId, item().name, at)}
           />
         )}
       </Each>
@@ -61,11 +77,13 @@ export function Sidebar() {
         >
           {(item) => {
             const isOpen = () => browser.connectionId() === item().id;
+            const dotColor = () => (item().color ? CONNECTION_COLORS[item().color!].hex : undefined);
             return (
               <View class="gap-px">
                 <ListRow
                   label={item().name}
                   icon={providerIcon(item())}
+                  dotColor={dotColor()}
                   selected={isOpen() && !browser.bucket()}
                   busy={isOpen() && !bucketListOf(item().id).length && bucketsOf(item().id)?.state === "loading"}
                   onPress={() => browser.openConnection(item().id)}

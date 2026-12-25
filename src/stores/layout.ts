@@ -1,6 +1,11 @@
 import { LayoutAnimation, reduceMotion, signal, Storage } from "nsh";
 
-const DEFAULTS = { sidebar: 220, inspector: 260, columns: { name: 320, modified: 170, size: 80, type: 160, storage: 120 } as Record<string, number> };
+const DEFAULTS = {
+  sidebar: 220,
+  inspector: 260,
+  inspectorOpen: false,
+  columns: { name: 320, modified: 170, size: 80, type: 160, storage: 120 } as Record<string, number>,
+};
 const layout = signal(DEFAULTS);
 let saving: number | undefined;
 
@@ -25,6 +30,7 @@ export function setInspectorOpen(open: boolean) {
     slid = setTimeout(() => sliding.set(false), SLIDE);
   }
   inspecting.set(open);
+  change({ ...layout(), inspectorOpen: open });
 }
 
 export const sidebarWidth = () => layout().sidebar;
@@ -45,6 +51,7 @@ export async function restoreLayout() {
   try {
     const saved = JSON.parse((await Storage.getItem("layout")) ?? "{}") as Partial<typeof DEFAULTS>;
     layout.set({ ...DEFAULTS, ...saved, columns: { ...DEFAULTS.columns, ...saved.columns } });
+    inspecting.set(!!layout().inspectorOpen);
   } catch {
     // A damaged entry only costs the saved widths.
   }

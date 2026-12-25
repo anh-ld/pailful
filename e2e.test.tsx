@@ -408,7 +408,7 @@ test("quit: stops a transfer once confirmed", async () => {
 test("inspect: preview beside the list, links", async () => {
   const app = await startInAlpha(47618);
   const close = "label:Hide preview (⇧⌘P)";
-  // Opening a folder with a double click does not open the preview; one click on an item does.
+  // Opening a folder with a double click does not open the preview; clicking a row respects the closed state.
   await app.press("text:docs");
   await app.press("text:docs");
   await app.waitFor("guide.md");
@@ -417,14 +417,18 @@ test("inspect: preview beside the list, links", async () => {
   await app.press("label:Back (⌘[)");
   await app.waitFor("text:docs");
   await app.press("text:docs");
+  await app.wait(400);
+  expect(app.layout(close)).toBe(null);
+  await app.keyboard.press("mod+shift+p");
+  await app.waitFor(close);
   await app.waitFor("Calculate Size");
   await app.press(close);
   await app.waitUntil(() => !app.layout(close));
+  await app.press("text:readme.txt");
+  await app.wait(400);
+  expect(app.layout(close)).toBe(null);
   await app.keyboard.press("mod+shift+p");
   await app.waitFor(close);
-  await app.keyboard.press("mod+shift+p");
-  await app.waitUntil(() => !app.layout(close));
-  await app.press("text:readme.txt");
   await app.waitFor("max-age=60");
   await app.waitFor("A small text file.\nSecond line.");
   await picture(app, "17-inspector-text");

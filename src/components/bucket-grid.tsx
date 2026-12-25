@@ -1,8 +1,9 @@
 import { Scroll, signal, Text, View } from "nsh";
 import { friendlyConnectionError } from "../lib/connection-errors";
 import { count, relativeDate } from "../lib/format";
+import { CONNECTION_COLORS } from "../lib/types";
 import * as browser from "../stores/browser";
-import { bucketListOf, bucketsOf, connectionById, publicAddressOf } from "../stores/connections";
+import { bucketListOf, bucketsOf, connectionById, isBucketPinned, publicAddressOf } from "../stores/connections";
 import { openDialog } from "../stores/dialogs";
 import { windowFocused } from "../stores/layout";
 import { Button, IconButton } from "../ui/button";
@@ -11,7 +12,7 @@ import { Icon } from "../ui/icon";
 import { EmptyState, Spinner } from "../ui/status";
 import { Tip } from "../ui/tip";
 import { PROVIDERS } from "./connection-dialog";
-import { showConnectionMenu } from "./sidebar";
+import { showBucketMenu, showConnectionMenu } from "./sidebar";
 
 /** The buckets of the open connection, and where a failure to list them is explained. */
 export function BucketGrid(props: { connectionId: string }) {
@@ -28,13 +29,16 @@ export function BucketGrid(props: { connectionId: string }) {
     (publicAddressOf(props.connectionId, bucket) ?? connection()?.endpoint ?? `s3.${connection()?.region}.amazonaws.com`).replace(/^https?:\/\//, "");
   const labelsOf = (bucket: string) =>
     [
+      isBucketPinned(props.connectionId, bucket) && "Pinned",
       PROVIDERS.find((provider) => provider.value === connection()?.provider)?.title,
       publicAddressOf(props.connectionId, bucket) && "Public",
       connection()?.readOnly && "Read-only",
     ].filter((label) => !!label) as string[];
+  const dotColor = () => (connection()?.color ? CONNECTION_COLORS[connection()!.color!].hex : undefined);
   return (
     <View class="flex-1">
       <View class="h-13 flex-row items-center gap-2 px-4" desktop={{ windowDrag: true }}>
+        <If when={dotColor()}>{(color) => <View class="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: color() }} />}</If>
         <Text class="shrink truncate text-base font-semibold text-foreground">{connection()?.name ?? ""}</Text>
         <Text class="text-sm text-muted-foreground">{buckets()?.state === "ready" ? count(list().length, "bucket") : ""}</Text>
         <View class="flex-1" />
@@ -73,6 +77,7 @@ export function BucketGrid(props: { connectionId: string }) {
                   tooltip={<Tip text={item().name} />}
                   // One click selects and two open, as in Finder; the keyboard opens at once.
                   onPress={({ clickCount }) => (clickCount === 1 ? chosen.set(item().name) : browser.openBucket(props.connectionId, item().name))}
+                  onContextMenu={(event) => showBucketMenu(props.connectionId, item().name, event.pagePosition)}
                   class={`h-35 rounded-2xl border-2 bg-muted px-3.5 py-2.5 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring ${!isChosen() ? "border-transparent" : windowFocused() ? "border-primary" : "border-input"}`}
                 >
                   <View class="flex-row items-center gap-3">

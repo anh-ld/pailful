@@ -16,8 +16,11 @@ const TYPES: Record<string, string> = {
   otf: "font/otf", ttf: "font/ttf", woff: "font/woff", woff2: "font/woff2",
 };
 
+/** The content type inferred from the file name's extension, or null when unknown. */
+export const inferredType = (key: string): string | null => TYPES[extensionOf(key)] ?? null;
+
 /** The header that tells browsers what an uploaded file is; none for a name that doesn't say, so the server picks its default. */
 export function typeHeader(key: string): Record<string, string> {
-  const type = TYPES[extensionOf(key)];
+  const type = inferredType(key);
   return type ? { "content-type": type } : {};
 }

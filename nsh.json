@@ -23,6 +23,7 @@
     "process": {
       "execute": [
         "/usr/bin/curl",
+        "/usr/bin/open",
         "/usr/bin/security",
         "/usr/bin/xattr",
         "pailful-keychain"
@@ -44,6 +45,7 @@
     },
     "picker": true,
     "clipboard": true,
+    "notifications": true,
     "windows": true,
     "application": true
   },

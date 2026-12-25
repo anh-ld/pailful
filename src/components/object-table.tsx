@@ -9,7 +9,7 @@ import type { Row, SortKey } from "../lib/rows";
 import * as browser from "../stores/browser";
 import * as commands from "../stores/commands";
 import { closeDialog, dialog } from "../stores/dialogs";
-import { columnWidth, setColumnWidth, setInspectorOpen, windowFocused } from "../stores/layout";
+import { columnWidth, setColumnWidth, windowFocused } from "../stores/layout";
 import { Button, IconButton } from "../ui/button";
 import { DataTable, HEADER_HEIGHT, ROW_HEIGHT, TITLES_HEIGHT } from "../ui/data-table";
 import { EmptyState, Spinner } from "../ui/status";
@@ -33,11 +33,7 @@ function pressRow(row: Row, { shift, platform, control }: Pick<Modifiers, "shift
   if (row.kind === "note") browser.clearSelection();
   else if (shift) browser.extendSelection(row.key);
   else if (platform) browser.toggleSelected(row.key);
-  else {
-    browser.selectOnly(row.key);
-    // Not at once: the second press of a double click could land on the preview.
-    setTimeout(() => browser.selection().has(row.key) && setInspectorOpen(true), 300);
-  }
+  else browser.selectOnly(row.key);
 }
 
 /** Where the name being edited is, in the window. */

@@ -20,7 +20,23 @@ export const connectionById = (id: string | null) => saved().find((c) => c.id ==
 export const bucketsOf = (id: string): BucketList | undefined => bucketLists()[id];
 export function bucketListOf(id: string): BucketInfo[] {
   const current = bucketsOf(id);
-  return current && "list" in current ? current.list : [];
+  const list = current && "list" in current ? current.list : [];
+  const pinned = new Set(connectionById(id)?.pinnedBuckets ?? []);
+  if (!pinned.size) return list;
+  return [...list.filter((b) => pinned.has(b.name)), ...list.filter((b) => !pinned.has(b.name))];
+}
+
+export const isBucketPinned = (id: string, bucket: string) => !!connectionById(id)?.pinnedBuckets?.includes(bucket);
+
+export async function togglePinBucket(id: string, bucket: string) {
+  await store(
+    saved().map((connection) => {
+      if (connection.id !== id) return connection;
+      const current = connection.pinnedBuckets ?? [];
+      const next = current.includes(bucket) ? current.filter((name) => name !== bucket) : [...current, bucket];
+      return { ...connection, pinnedBuckets: next };
+    }),
+  );
 }
 
 let unreadable = false;

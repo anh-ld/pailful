@@ -23,3 +23,57 @@ export function previewKind(key: string, contentType: string | null): PreviewKin
     extensions.has(extension) || (kind === "pdf" ? type === "application/pdf" : type.startsWith(`${kind}/`));
   return EXTENSIONS.find(matches)?.[0] ?? "other";
 }
+
+/** Pretty-prints valid JSON, returning null when the text is not valid JSON. */
+export function formatJsonPreview(text: string): string | null {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return null;
+  }
+}
+
+/** Lightweight RFC-4180-aware CSV/TSV parser, capped at `maxRows` for fast previews. */
+export function parseDelimited(text: string, delimiter: "," | "\t", maxRows = 200): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+      continue;
+    }
+    if (ch === '"' && field.length === 0) {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      row.push(field);
+      field = "";
+    } else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+      if (rows.length >= maxRows) return rows;
+    } else {
+      field += ch;
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows;
+}

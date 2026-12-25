@@ -1,3 +1,5 @@
+import { exists as fileExists } from "fs/promises";
+import process from "process";
 import { Clipboard } from "nsh";
 import { AlertDialog } from "nsh/base";
 import { FileDialog } from "nsh/desktop";
@@ -6,14 +8,14 @@ import { eachLimit } from "../lib/async";
 import { friendlyConnectionError } from "../lib/connection-errors";
 import { filesUnder, type UploadItem } from "../lib/files";
 import { count, messageOf } from "../lib/format";
-import { baseName, parentPrefix, publicUrl } from "../lib/paths";
+import { baseName, localPath, parentPrefix, publicUrl } from "../lib/paths";
 import { createFolder, exists, headObject, presignedUrl } from "../lib/s3";
 import type { Connection } from "../lib/types";
 import * as browser from "./browser";
 import { connectionById, isReadOnly, publicAddressOf, removeConnection, targetOf, testConnection } from "./connections";
 import { openDialog } from "./dialogs";
 import { toast } from "./toasts";
-import { checkFree, enqueueDelete, enqueueDownload, enqueueDownloads, enqueueUploads, onlyDeletes, renameItem, retryJob, retryTransfer, type Location } from "./transfers";
+import { checkFree, enqueueDelete, enqueueDownload, enqueueDownloads, enqueueUploads, expand, failedIds, onlyDeletes, renameItem, retryJob, retryTransfer, type Location } from "./transfers";
 
 /** Runs a user action and shows its failure. */
 export async function attempt(what: string, work: () => Promise<void>) {
@@ -44,33 +46,48 @@ function canChange({ connectionId }: Location) {
   return false;
 }
 
+export type ReplaceChoice = { action: "replace" | "cancel" } | { action: "skip"; taken: Set<string> };
+
 /** Asks before anything in `folder` is replaced. `names` are top-level names, folders ending in "/". */
-export async function mayReplace(folder: Location, names: string[]) {
+export async function mayReplace(folder: Location, names: string[]): Promise<ReplaceChoice> {
   // What is still on its way there would not be found below.
   checkFree(names.map((name) => ({ ...folder, key: folder.key + name })));
   return confirmReplace(folder, names);
 }
 
-async function confirmReplace(folder: Location, names: string[]) {
+async function confirmReplace(folder: Location, names: string[]): Promise<ReplaceChoice> {
+  const unique = [...new Set(names)];
   const target = await targetOf(folder.connectionId);
   const taken: string[] = [];
-  await eachLimit([...new Set(names)], 8, async (name) => {
+  await eachLimit(unique, 8, async (name) => {
     if (await exists(target, folder.bucket, folder.key + name)) taken.push(name);
   });
-  if (!taken.length) return true;
+  if (!taken.length) return { action: "replace" };
   const shown = taken.slice(0, 5).map((name) => `“${name.replace(/\/$/, "")}”`).join(", ");
   const more = taken.length > 5 ? ` and ${taken.length - 5} more` : "";
-  return confirm(
-    `Replace existing ${taken.length === 1 ? "item" : "items"}?`,
-    `${shown}${more} already ${taken.length === 1 ? "exists" : "exist"} here. Files with the same names will be replaced. You can't undo this.`,
-    "Replace",
-  );
+  const canSkip = taken.length < unique.length;
+  const { action } = await AlertDialog.show({
+    title: `Replace existing ${taken.length === 1 ? "item" : "items"}?`,
+    description: `${shown}${more} already ${taken.length === 1 ? "exists" : "exist"} here. Files with the same names will be replaced. You can't undo this.`,
+    closeOnEscape: true,
+    actions: [
+      { id: "cancel", label: "Cancel", role: "cancel" },
+      ...(canSkip ? [{ id: "skip", label: "Skip Existing", role: "default" as const }] : []),
+      { id: "replace", label: "Replace", role: "destructive" },
+    ],
+  });
+  if (action === "skip") return { action: "skip", taken: new Set(taken) };
+  return { action: action === "replace" ? "replace" : "cancel" };
 }
 
 async function upload(folder: Location, items: UploadItem[]) {
   if (!items.length) return toast.info("There are no files to upload.");
-  const names = items.map(({ relativeKey }) => relativeKey.replace(/\/.*/, "/"));
-  if (await mayReplace(folder, names)) enqueueUploads(folder, items);
+  const topName = (relativeKey: string) => relativeKey.replace(/\/.*/, "/");
+  const choice = await mayReplace(folder, items.map(({ relativeKey }) => topName(relativeKey)));
+  if (choice.action === "cancel") return;
+  const kept = choice.action === "skip" ? items.filter(({ relativeKey }) => !choice.taken.has(topName(relativeKey))) : items;
+  if (!kept.length) return toast.info("All selected items already exist and were skipped.");
+  enqueueUploads(folder, kept);
 }
 
 const uploadFrom = (pick: () => Promise<string[]>) =>
@@ -161,9 +178,24 @@ export const retry = (id: string) =>
     if (job.kind === "delete") return confirmDelete(job.from, [...job.keys, ...job.prefixes], () => retryTransfer(id));
     if ("to" in job && !onlyDeletes(job)) {
       const parent = parentPrefix(job.to.key);
-      if (!(await confirmReplace({ ...job.to, key: parent }, [job.to.key.slice(parent.length)]))) return;
+      if ((await confirmReplace({ ...job.to, key: parent }, [job.to.key.slice(parent.length)])).action !== "replace") return;
     }
     retryTransfer(id);
+  });
+
+export const retryAllFailed = () =>
+  attempt("Retry", async () => {
+    const ids = failedIds();
+    if (!ids.length) return;
+    if (ids.length === 1) return retry(ids[0]!);
+    if (!(await confirm(`Retry ${count(ids.length, "failed transfer")}?`, "Failed uploads, copies, moves, or deletes may replace or remove items at their destination.", "Retry All", false))) return;
+    for (const id of ids) retryTransfer(id);
+  });
+
+export const revealInFinder = (path: string) =>
+  attempt("Reveal in Finder", async () => {
+    const { code } = await process.run("/usr/bin/open", ["-R", path]);
+    if (code !== 0) throw new Error("Finder couldn't show that file.");
   });
 
 export const download = (keys: string[]) =>
@@ -184,7 +216,37 @@ export const download = (keys: string[]) =>
       buttonLabel: "Download",
     });
     // The name chosen is the folder the items go into.
-    if (path) await enqueueDownloads(single ? { ...folder, key } : folder, keys, path);
+    if (!path) return;
+    const place = single ? { ...folder, key } : folder;
+    const expanded = await expand(place, keys);
+    const localFiles = expanded.flatMap(({ files }) => files.filter((f) => !f.key.endsWith("/")).map((f) => f.key.slice(place.key.length)).filter(Boolean));
+    const taken: string[] = [];
+    await eachLimit(localFiles, 8, async (rel) => {
+      try {
+        if (await fileExists(localPath(path, rel))) taken.push(rel);
+      } catch {
+        // localPath rejects unsafe keys later when enqueueing.
+      }
+    });
+    let conflict: "replace" | "skip" = "replace";
+    if (taken.length) {
+      const shown = taken.slice(0, 5).map((name) => `“${baseName(name)}”`).join(", ");
+      const more = taken.length > 5 ? ` and ${taken.length - 5} more` : "";
+      const canSkip = taken.length < localFiles.length;
+      const { action } = await AlertDialog.show({
+        title: `Replace existing ${taken.length === 1 ? "file" : "files"}?`,
+        description: `${shown}${more} already ${taken.length === 1 ? "exists" : "exist"} in the destination folder.`,
+        closeOnEscape: true,
+        actions: [
+          { id: "cancel", label: "Cancel", role: "cancel" },
+          ...(canSkip ? [{ id: "skip", label: "Skip Existing", role: "default" as const }] : []),
+          { id: "replace", label: "Replace", role: "destructive" },
+        ],
+      });
+      if (action === "cancel") return;
+      conflict = action === "skip" ? "skip" : "replace";
+    }
+    await enqueueDownloads(place, keys, path, conflict === "replace", conflict === "skip");
   });
 
 const at = (key: string): Location | null => {
@@ -230,6 +292,9 @@ export const copyPublicUrls = (place: Location, keys: string[]) =>
 
 export const copyPaths = (keys: string[]) =>
   attempt("Copy", () => copyLines(keys, keys.length > 1 ? `${keys.length} paths copied` : "Path copied"));
+
+export const copyS3Uri = (bucket: string, key = "") =>
+  attempt("Copy", () => copyLines([`s3://${bucket}${key ? `/${key}` : ""}`], "s3:// URI copied"));
 
 export function open(key: string) {
   if (key.endsWith("/")) browser.openPrefix(key);

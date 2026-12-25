@@ -60,6 +60,8 @@ interface State {
   loaded: number;
   /** Bytes, or objects for a delete; 0 while unknown. */
   total: number;
+  /** Smoothed bytes per second while running. */
+  rate: number;
   error: string | null;
 }
 
@@ -70,6 +72,8 @@ export interface Transfer {
   subtitle: string;
   /** The object it writes. */
   to?: Location;
+  /** Local destination path for downloads. */
+  localPath?: string;
   state: () => State;
 }
 
@@ -126,6 +130,27 @@ const changeListeners = new Set<(changed: Location) => void>();
 /** Hears of every object or folder a transfer changed. */
 export const onObjectsChanged = (listener: (changed: Location) => void) => void changeListeners.add(listener);
 const changed = (location: Location) => changeListeners.forEach((listener) => listener(location));
+
+const settledListeners = new Set<(summary: { failed: number }) => void>();
+/** Fires when the active transfer count drops back to zero. */
+export const onBatchSettled = (listener: (summary: { failed: number }) => void) => void settledListeners.add(listener);
+
+/** Aggregate progress across active transfers for the Dock icon, or null when idle. */
+export const aggregateProgress = computed<{ value: number | null; state: "normal" | "indeterminate" } | null>(() => {
+  const running = entries().filter((entry) => isActive(entry.state().status));
+  if (!running.length) return null;
+  let loaded = 0;
+  let total = 0;
+  for (const entry of running) {
+    const s = entry.state();
+    if (s.total > 0) {
+      loaded += Math.min(s.loaded, s.total);
+      total += s.total;
+    }
+  }
+  if (total <= 0) return { value: null, state: "indeterminate" };
+  return { value: Math.max(0, Math.min(1, loaded / total)), state: "normal" };
+});
 
 const isActive = (status: TransferStatus) => status === "queued" || status === "running";
 const where = (location: Location) => `${location.bucket}/${location.key}`;
@@ -206,12 +231,13 @@ const newEntry = (job: Job, name: string, subtitle: string, lane = transferLane)
   job,
   use: useOf(job),
   to: "to" in job ? job.to : undefined,
+  localPath: job.kind === "download" ? job.path : undefined,
   storages: placesOf(job).map(({ connectionId }) => connectionById(connectionId)),
   name,
   subtitle,
   abort: null,
   lane,
-  state: signal<State>({ status: "queued", loaded: 0, total: "size" in job ? job.size : 0, error: null }),
+  state: signal<State>({ status: "queued", loaded: 0, total: "size" in job ? job.size : 0, rate: 0, error: null }),
 });
 
 function enqueue(added: Entry[]) {
@@ -244,12 +270,20 @@ function pump(lane: Lane) {
 
 async function run(entry: Entry) {
   const abort = (entry.abort = new AbortController());
-  setState(entry, { status: "running" });
+  setState(entry, { status: "running", rate: 0 });
   let last = 0;
+  let lastLoaded = 0;
+  let rate = 0;
   const progress = (loaded: number, total: number) => {
-    if (Date.now() - last < PROGRESS_INTERVAL || abort.signal.aborted) return;
-    last = Date.now();
-    setState(entry, { loaded, total });
+    const now = Date.now();
+    if (now - last < PROGRESS_INTERVAL || abort.signal.aborted) return;
+    if (last > 0 && loaded >= lastLoaded) {
+      const instant = ((loaded - lastLoaded) * 1000) / Math.max(1, now - last);
+      rate = rate > 0 ? rate * 0.7 + instant * 0.3 : instant;
+    }
+    last = now;
+    lastLoaded = loaded;
+    setState(entry, { loaded, total, rate });
   };
   try {
     checkStorages(entry);
@@ -259,17 +293,20 @@ async function run(entry: Entry) {
     else if (job.kind === "copy") await copy(job, progress, abort.signal);
     else await remove(job, progress, abort.signal);
     const { loaded, total } = entry.state();
-    setState(entry, { status: "done", loaded: Math.max(loaded, total) });
+    setState(entry, { status: "done", loaded: Math.max(loaded, total), rate: 0 });
     if (job.kind === "upload" || job.kind === "copy") changed(job.to);
   } catch (error) {
-    if (abort.signal.aborted) setState(entry, { status: "cancelled" });
-    else setState(entry, { status: "failed", error: messageOf(error) });
+    if (abort.signal.aborted) setState(entry, { status: "cancelled", rate: 0 });
+    else setState(entry, { status: "failed", rate: 0, error: messageOf(error) });
   } finally {
     entry.abort = null;
     const { job } = entry;
     // A delete that stopped halfway still changed the folder.
     if (job.kind === "delete") [...job.keys, ...job.prefixes].forEach((key) => changed({ ...job.from, key }));
     if (job.kind === "copy" && job.group) await settle(job.group);
+    if (active() === 0 && !groupOf(entry)?.hidden()) {
+      settledListeners.forEach((listener) => listener({ failed: failures() }));
+    }
   }
 }
 
@@ -599,7 +636,7 @@ export function enqueueDownload(from: Location, size: number, path: string) {
 }
 
 /** Every object the keys name, folders expanded; keys that end with "/" are placeholders of empty folders. */
-async function expand(place: Location, keys: string[], signal?: AbortSignal) {
+export async function expand(place: Location, keys: string[], signal?: AbortSignal) {
   const target = await targetOf(place.connectionId);
   const items = new Array<{ root: string; files: { key: string; size: number }[] }>(keys.length);
   await eachLimit([...keys.entries()], 8, async ([index, root]) => {
@@ -612,7 +649,7 @@ async function expand(place: Location, keys: string[], signal?: AbortSignal) {
 }
 
 /** Downloads files and folders into `folder`, keeping their paths below `place.key`. `folder` stands for `place.key` itself. */
-export async function enqueueDownloads(place: Location, keys: string[], folder: string) {
+export async function enqueueDownloads(place: Location, keys: string[], folder: string, replace = false, skipExisting = false) {
   await mkdir(folder, { recursive: true });
   const added: Entry[] = [];
   for (const { files } of await expand(place, keys)) {
@@ -628,7 +665,8 @@ export async function enqueueDownloads(place: Location, keys: string[], folder: 
         continue;
       }
       if (key.endsWith("/")) await mkdir(path, { recursive: true });
-      else added.push(newEntry({ kind: "download", from, path, size, replace: false }, relativeKey, where(from)));
+      else if (skipExisting && (await fileExists(path))) continue;
+      else added.push(newEntry({ kind: "download", from, path, size, replace }, relativeKey, where(from)));
     }
   }
   enqueue(added);
@@ -717,10 +755,19 @@ export function retryTransfer(id: string) {
   if (!entry || !retryJob(id)) return;
   const group = groupOf(entry);
   if (group) group.outcome = "pending";
-  setState(entry, { status: "queued", loaded: 0, error: null });
+  setState(entry, { status: "queued", loaded: 0, rate: 0, error: null });
   entry.lane.waiting.push(entry);
   pump(entry.lane);
 }
+
+export function cancelAll() {
+  for (const entry of entries()) {
+    if (isActive(entry.state().status)) cancelTransfer(entry.id);
+  }
+}
+
+export const failedIds = () => entries().filter((entry) => entry.state().status === "failed").map((entry) => entry.id);
+export const hasFinished = () => entries().some((entry) => !isActive(entry.state().status));
 
 function drop(gone: (entry: Entry) => boolean) {
   const removed = entries().filter(gone);

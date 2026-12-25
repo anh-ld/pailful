@@ -1,4 +1,4 @@
-import { effect, mount, signal, View } from "nsh";
+import { effect, mount, Notifications, signal, View } from "nsh";
 import { ResizablePanel, ResizablePanelGroup } from "nsh/base";
 import { Window } from "nsh/desktop";
 import { promptForUpdate } from "nsh/updater";
@@ -23,9 +23,9 @@ import * as browser from "./src/stores/browser";
 import { uploadDropped } from "./src/stores/commands";
 import { connections, loadConnections } from "./src/stores/connections";
 import { closeDialog, dialog, openDialog, type DialogState } from "./src/stores/dialogs";
-import { inspectorOpen, inspectorShown, inspectorWidth, restoreLayout, setInspectorWidth, setSidebarWidth, setWindowFocused, sidebarWidth } from "./src/stores/layout";
+import { inspectorOpen, inspectorShown, inspectorWidth, restoreLayout, setInspectorWidth, setSidebarWidth, setWindowFocused, sidebarWidth, windowFocused } from "./src/stores/layout";
 import { toast } from "./src/stores/toasts";
-import { clearLeftovers } from "./src/stores/transfers";
+import { aggregateProgress, clearLeftovers, onBatchSettled } from "./src/stores/transfers";
 import { followAccent } from "./src/ui/accent";
 import { Button } from "./src/ui/button";
 import { EmptyState } from "./src/ui/status";
@@ -144,6 +144,23 @@ async function start() {
 mount(() => {
   effect(followAccent);
   effect(setMenuBar);
+  effect(() => {
+    Window.get("main")?.set({ progress: aggregateProgress() });
+  });
+  onBatchSettled(({ failed }) => {
+    if (windowFocused()) return;
+    Window.get("main")?.requestAttention();
+    void Notifications.permission()
+      .then((permission) => {
+        if (permission !== "granted") return;
+        return Notifications.show({
+          id: "transfers-complete",
+          title: failed ? "Transfers finished with errors" : "Transfers complete",
+          body: failed ? `${failed} transfer${failed === 1 ? "" : "s"} failed. Open Pailful to review.` : "All queued transfers have finished.",
+        });
+      })
+      .catch(() => {});
+  });
   keepRunningInDock();
   guardQuit();
   void promptForUpdate({ quiet: true });

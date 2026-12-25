@@ -1,9 +1,9 @@
 import { Scroll, signal, Text, View } from "nsh";
-import { Switch } from "nsh/base";
+import { Button as PressArea, Switch } from "nsh/base";
 import { friendlyConnectionError } from "../lib/connection-errors";
 import { count } from "../lib/format";
 import { withScheme } from "../lib/paths";
-import type { Connection, Provider } from "../lib/types";
+import { CONNECTION_COLORS, type Connection, type ConnectionColor, type Provider } from "../lib/types";
 import * as browser from "../stores/browser";
 import { saveConnection, targetOf, testConnection, type ConnectionInput } from "../stores/connections";
 import { toast } from "../stores/toasts";
@@ -38,6 +38,7 @@ export function ConnectionDialog(props: { connection: Connection | null; onClose
     secret: "",
     bucketFilter: existing?.bucketFilter ?? "",
     readOnly: existing?.readOnly ?? false,
+    color: (existing?.color ?? null) as ConnectionColor | null,
   });
   const account = signal(/^https:\/\/([^.]+)\.r2\./.exec(existing?.endpoint ?? "")?.[1] ?? "");
   const busy = signal<"test" | "save" | null>(null);
@@ -60,7 +61,7 @@ export function ConnectionDialog(props: { connection: Connection | null; onClose
     return !!(name.trim() && region.trim() && accessKeyId.trim() && (existing || secret.trim()) && (!needsEndpoint() || endpoint.trim()));
   };
   const input = (): ConnectionInput => {
-    const { name, provider, region, endpoint, accessKeyId, secret, bucketFilter, readOnly } = form();
+    const { name, provider, region, endpoint, accessKeyId, secret, bucketFilter, readOnly, color } = form();
     return {
       name: name.trim(),
       provider,
@@ -70,6 +71,7 @@ export function ConnectionDialog(props: { connection: Connection | null; onClose
       secret: secret.trim(),
       bucketFilter: bucketFilter.trim() || null,
       readOnly,
+      color,
     };
   };
   const explain = (error: unknown) => friendlyConnectionError(error, !!form().bucketFilter.trim());
@@ -163,6 +165,27 @@ export function ConnectionDialog(props: { connection: Connection | null; onClose
           hint="For keys limited to certain buckets, such as a scoped R2 token. Enter the bucket names, separated by commas or spaces. Leave it empty to list every bucket."
         >
           <TextField label="Buckets" value={form().bucketFilter} onChange={set("bucketFilter")} onSubmit={() => void save()} placeholder="my-bucket, another-bucket" />
+        </Field>
+        <Field label="Color Tag (optional)" hint="Helps distinguish production, staging, and personal connections in the sidebar.">
+          <View class="flex-row items-center gap-2 pt-0.5">
+            <PressArea
+              accessibilityLabel="No color"
+              onPress={() => change({ color: null })}
+              class={`size-5 items-center justify-center rounded-full border ${!form().color ? "border-primary bg-muted" : "border-border bg-background"}`}
+            >
+              <Text class="text-xs text-muted-foreground">×</Text>
+            </PressArea>
+            <Each of={Object.entries(CONNECTION_COLORS) as [ConnectionColor, { label: string; hex: string }][]} key={([key]) => key}>
+              {(entry) => (
+                <PressArea
+                  accessibilityLabel={entry()[1].label}
+                  onPress={() => change({ color: entry()[0] })}
+                  class={`size-5 items-center justify-center rounded-full ${form().color === entry()[0] ? "ring-2 ring-primary ring-offset-1" : ""}`}
+                  style={{ backgroundColor: entry()[1].hex }}
+                />
+              )}
+            </Each>
+          </View>
         </Field>
         <Switch
           checked={form().readOnly}

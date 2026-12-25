@@ -1,4 +1,14 @@
 export type Provider = "aws" | "r2" | "hetzner" | "custom";
+export type ConnectionColor = "red" | "orange" | "yellow" | "green" | "blue" | "purple";
+
+export const CONNECTION_COLORS: Record<ConnectionColor, { label: string; hex: string }> = {
+  red: { label: "Red", hex: "#ff3b30" },
+  orange: { label: "Orange", hex: "#ff9500" },
+  yellow: { label: "Yellow", hex: "#ffcc00" },
+  green: { label: "Green", hex: "#34c759" },
+  blue: { label: "Blue", hex: "#007aff" },
+  purple: { label: "Purple", hex: "#af52de" },
+};
 
 export interface Connection {
   id: string;
@@ -11,6 +21,10 @@ export interface Connection {
   bucketFilter: string | null;
   /** Nothing in its buckets can be changed from here. */
   readOnly?: boolean;
+  /** Optional color tag shown beside the connection name. */
+  color?: ConnectionColor | null;
+  /** Bucket names pinned to the top of the sidebar and grid. */
+  pinnedBuckets?: string[];
   /** The address each public bucket is served from, by bucket name. */
   publicUrls?: Record<string, string>;
 }

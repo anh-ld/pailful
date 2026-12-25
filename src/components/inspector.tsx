@@ -52,13 +52,14 @@ function FileDetails(props: { file: ObjectInfo }) {
     };
   });
   const broken = signal(false);
+  const dimensions = signal<{ width: number; height: number } | null>(null);
   const image = () => (broken() ? null : details()?.image);
   const icon = () => details()?.kind ?? previewKind(file.key, browser.contentType(file));
   return (
     <View class="gap-3 p-4">
       <View class="h-44 items-center justify-center overflow-hidden">
         <If when={image()}>
-          {(url) => <Image src={url()} class="h-44 w-full object-contain" onError={() => broken.set(true)} accessibilityLabel={`Preview of ${baseName(file.key)}`} />}
+          {(url) => <Image src={url()} class="h-44 w-full object-contain" onLoad={({ size }) => dimensions.set(size)} onError={() => broken.set(true)} accessibilityLabel={`Preview of ${baseName(file.key)}`} />}
         </If>
         <If when={!image() && details()?.text}>
           {(text) => (
@@ -77,6 +78,7 @@ function FileDetails(props: { file: ObjectInfo }) {
       </View>
       <If when={details.error()}>{(error) => <Text class="text-sm text-destructive">Couldn't load the details: {String(error())}</Text>}</If>
       <Detail label="Kind" value={details() && kindOf(details()!.meta.contentType ?? "application/octet-stream")} />
+      <Detail label="Dimensions" value={dimensions() && `${dimensions()!.width} × ${dimensions()!.height}`} />
       <Detail label="Size" value={formatSize(file.size)} />
       <Detail label="Modified" value={fullDate(file.lastModified)} />
       <Detail label="Path" value={file.key} />

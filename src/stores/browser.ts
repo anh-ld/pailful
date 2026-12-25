@@ -1,4 +1,5 @@
 import { batch, computed, signal, Storage, type Signal } from "nsh";
+import { inferredType } from "../lib/content-type";
 import { messageOf } from "../lib/format";
 import { baseName, parentPrefix } from "../lib/paths";
 import { buildRows, withSelected, type Level, type Sort, type SortKey } from "../lib/rows";
@@ -129,15 +130,15 @@ function readTypes() {
   }
 }
 
-/** The file's Content-Type, null until known. S3 lists don't have it, so `requestTypes` reads it for rows in view. */
-export const contentType = (file: ObjectInfo) => typeEntry(file).value();
+/** The file's Content-Type, inferred from its extension when known, or null until a HEAD request finishes. */
+export const contentType = (file: ObjectInfo) => inferredType(file.key) ?? typeEntry(file).value();
 
 export function requestTypes(start: number, end: number) {
   // Rows scrolled past before their turn are not worth a request.
   for (const { entry } of waiting) entry.asked = false;
   waiting = [];
   for (const row of rows().slice(start, end)) {
-    if (row.kind !== "file") continue;
+    if (row.kind !== "file" || inferredType(row.file.key)) continue;
     const entry = typeEntry(row.file);
     if (entry.asked) continue;
     entry.asked = true;
