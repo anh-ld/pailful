@@ -120,13 +120,15 @@ function renderDialog(state: DialogState) {
 
 function App() {
   return (
-    <View class="flex-1 bg-background">
+    <View class="flex-1">
       <ResizablePanelGroup class="flex-1" handleClass="bg-transparent" handleAccessibilityLabel="Resize the sidebar">
         <ResizablePanel fixed size={sidebarWidth()} minSize={170} maxSize={420} onResize={({ size }) => setSidebarWidth(size)}>
           <Sidebar />
         </ResizablePanel>
         <ResizablePanel minSize={480}>
-          <Content />
+          <View class="flex-1 border-l border-border bg-background">
+            <Content />
+          </View>
         </ResizablePanel>
       </ResizablePanelGroup>
       <Each of={[dialog()].filter((state) => state !== null)}>{(state) => renderDialog(state())}</Each>
@@ -179,6 +181,7 @@ mount(() => {
     <Window
       id="main"
       title="Pailful"
+      backdrop="sidebar"
       titleBar={{ style: "hidden", height: 52, controlsOffset: { x: 19, y: 19 } }}
       defaultSize={{ width: 1120, height: 720 }}
       minSize={{ width: 760, height: 460 }}

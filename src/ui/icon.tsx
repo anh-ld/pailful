@@ -32,6 +32,7 @@ const ICONS = {
   bucket: line(`<path d="M22 12H2M5.450 5.110 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.450-6.890A2 2 0 0 0 16.760 4H7.240a2 2 0 0 0-1.790 1.110zM6 16h.01M10 16h.01"/>`),
   folder: line(`<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.900a2 2 0 0 1-1.690-.9L9.600 3.900A2 2 0 0 0 7.930 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>`),
   pin: line(`<path d="M12 17v5"/><path d="M9 10.760a2 2 0 0 1-1.110 1.790l-1.780.9A2 2 0 0 0 5 15.240V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.760a2 2 0 0 0-1.110-1.790l-1.780-.9A2 2 0 0 1 15 10.760V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>`),
+  lock: line(`<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>`),
   cloud: line(`<path d="M17.500 19H9a7 7 0 1 1 6.710-9h1.790a4.500 4.500 0 1 1 0 9Z"/>`),
   server: line(`<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/>`),
 };
@@ -48,6 +49,7 @@ const TONES = {
 };
 export type IconTone = keyof typeof TONES;
 
-export function Icon(props: { name: IconName; tone?: IconTone; small?: boolean; large?: boolean }) {
-  return <Image src={ICONS[props.name]} class={`${props.small ? "size-3.5" : props.large ? "size-[22px]" : "size-[17px]"} shrink-0 ${TONES[props.tone ?? "default"]}`} />;
+export function Icon(props: { name: IconName; tone?: IconTone; small?: boolean; sidebar?: boolean; large?: boolean }) {
+  const size = props.small ? "size-3.5" : props.sidebar ? "size-[15px]" : props.large ? "size-[22px]" : "size-[17px]";
+  return <Image src={ICONS[props.name]} class={`${size} shrink-0 ${TONES[props.tone ?? "default"]}`} />;
 }

@@ -1,4 +1,4 @@
-import { Scroll, Text, View } from "nsh";
+import { computed, Scroll, Text, View } from "nsh";
 import { Menu } from "nsh/desktop";
 import { version } from "../../nsh.json";
 import { CONNECTION_COLORS, type Connection } from "../lib/types";
@@ -7,7 +7,6 @@ import * as commands from "../stores/commands";
 import { bucketListOf, bucketsOf, connections, isBucketPinned, isReadOnly, togglePinBucket } from "../stores/connections";
 import { openDialog } from "../stores/dialogs";
 import { IconButton } from "../ui/button";
-import { Glass } from "../ui/glass";
 import { ListRow } from "../ui/list-row";
 import type { IconName } from "../ui/icon";
 
@@ -55,31 +54,49 @@ function Buckets(props: { connectionId: string }) {
             icon="bucket"
             indent={1}
             pinned={isBucketPinned(props.connectionId, item().name)}
-            selected={browser.bucket() === item().name}
+            selected={browser.connectionId() === props.connectionId && browser.bucket() === item().name}
             onPress={() => browser.openBucket(props.connectionId, item().name)}
             onMenu={(at) => showBucketMenu(props.connectionId, item().name, at)}
           />
         )}
       </Each>
       <If when={!list().length && buckets()?.state === "ready"}>
-        <Text class="py-1 pl-8 text-xs text-muted-foreground">No buckets found</Text>
+        <Text class="py-1 pl-9 text-xs text-muted-foreground">No buckets found</Text>
       </If>
     </View>
   );
 }
 
 export function Sidebar() {
+  const favorites = computed(() =>
+    connections().flatMap((connection) =>
+      (connection.pinnedBuckets ?? []).map((bucket) => ({ connectionId: connection.id, bucket })),
+    ),
+  );
   return (
-    <Glass sidebar class="my-2 ml-2 flex-1 overflow-hidden">
-      <View class="h-9 flex-row items-center justify-end px-1.5" desktop={{ windowDrag: true }}>
+    <View class="flex-1 overflow-hidden">
+      <View class="h-13 flex-row items-center justify-end pr-2.5 pl-2" desktop={{ windowDrag: true }}>
         <IconButton icon="plus" label="New connection" onPress={() => openDialog({ kind: "connection", connection: null })} />
       </View>
-      <Scroll class="flex-1" contentClass="gap-px px-2 pt-2 pb-3">
-        <Text class="px-2 pt-1 pb-1.5 text-xs font-semibold text-muted-foreground">Connections</Text>
-        <Each
-          of={connections()}
-          key={(item) => item.id}
-        >
+      <Scroll class="flex-1" contentClass="gap-px px-2.5 pt-0.5 pb-3">
+        <If when={favorites().length > 0}>
+          <View class="gap-px pb-1">
+            <Text class="px-2.5 pt-1 pb-1 text-[11px] font-semibold text-muted-foreground">Favorites</Text>
+            <Each of={favorites()} key={(item) => `${item.connectionId}:${item.bucket}`}>
+              {(item) => (
+                <ListRow
+                  label={item().bucket}
+                  icon="bucket"
+                  selected={browser.connectionId() === item().connectionId && browser.bucket() === item().bucket}
+                  onPress={() => browser.openBucket(item().connectionId, item().bucket)}
+                  onMenu={(at) => showBucketMenu(item().connectionId, item().bucket, at)}
+                />
+              )}
+            </Each>
+          </View>
+        </If>
+        <Text class="px-2.5 pt-2 pb-1 text-[11px] font-semibold text-muted-foreground">Connections</Text>
+        <Each of={connections()} key={(item) => item.id}>
           {(item) => {
             const isOpen = () => browser.connectionId() === item().id;
             const dotColor = () => (item().color ? CONNECTION_COLORS[item().color!].hex : undefined);
@@ -88,7 +105,10 @@ export function Sidebar() {
                 <ListRow
                   label={item().name}
                   icon={providerIcon(item())}
+                  chevron={isOpen() ? "open" : "closed"}
+                  onToggle={() => browser.openConnection(isOpen() ? null : item().id)}
                   dotColor={dotColor()}
+                  locked={!!item().readOnly}
                   selected={isOpen() && !browser.bucket()}
                   busy={isOpen() && !bucketListOf(item().id).length && bucketsOf(item().id)?.state === "loading"}
                   onPress={() => browser.openConnection(item().id)}
@@ -102,10 +122,12 @@ export function Sidebar() {
           }}
         </Each>
         <If when={!connections().length}>
-          <Text class="px-2 pt-1 text-sm text-muted-foreground">No connections yet. Click + to add one.</Text>
+          <Text class="px-2.5 pt-1 text-sm text-muted-foreground">No connections yet. Click + to add one.</Text>
         </If>
       </Scroll>
-      <Text class="px-4 py-2 text-xs text-muted-foreground">v{version}</Text>
-    </Glass>
+      <View class="border-t border-border/50 px-3 py-1.5">
+        <Text class="text-[11px] text-muted-foreground/75">v{version}</Text>
+      </View>
+    </View>
   );
 }

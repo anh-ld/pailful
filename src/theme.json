@@ -30,7 +30,7 @@
       "success": "#248a3d",
       "warning": "#a05a00",
       "highlight": "#0064e1",
-      "sidebar-selection": "rgb(0 0 0 / 9%)",
+      "sidebar-selection": "rgb(0 0 0 / 8%)",
       "glass-sidebar": "rgb(0 0 0 / 3%)",
       "glass-control": "rgb(255 255 255 / 55%)",
       "glass-edge": "rgb(255 255 255 / 80%)",
@@ -57,10 +57,10 @@
       "success": "#32d74b",
       "warning": "#ffb340",
       "highlight": "#0059d1",
-      "sidebar-selection": "rgb(255 255 255 / 12%)",
-      "glass-sidebar": "rgb(255 255 255 / 5%)",
+      "sidebar-selection": "rgb(255 255 255 / 11%)",
+      "glass-sidebar": "rgb(255 255 255 / 4%)",
       "glass-control": "rgb(255 255 255 / 7%)",
-      "glass-edge": "rgb(255 255 255 / 12%)",
+      "glass-edge": "rgb(255 255 255 / 9%)",
       "selection-idle": "#464646"
     }
   }
